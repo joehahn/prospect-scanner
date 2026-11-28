@@ -677,7 +677,8 @@ const STYLE = `
   border:1px solid #cfd6e0;background:#fffffff2;color:#334;border-radius:999px;
   padding:.55rem .9rem;font:600 12px/1 system-ui,sans-serif;cursor:pointer;
   box-shadow:0 2px 10px #0000002e;backdrop-filter:blur(3px)}
-a#totop,a#totop2{text-decoration:none}
+a#totop,a#totop2{text-decoration:none;text-align:center;line-height:1.25;border-radius:14px}
+a#totop b,a#totop2 b{display:block;margin:.2rem 0 0}
 #totop:hover,#totop2:hover{background:#fff;border-color:#8fa1b8;color:#111}
 #totop b,#totop2 b{font-weight:600;color:#7a8699;margin-left:.45rem}
 @media print{#totop,#totop2{display:none!important}}
@@ -1149,7 +1150,7 @@ ${script}
     btn.title = 'Back to the top of the page';
   } else {
     btn.href = 'index.html';
-    btn.innerHTML = 'All prospects<b></b>';
+    btn.innerHTML = 'All<br>prospects<b></b>';
     btn.title = 'Go to All prospects';
   }
   document.body.appendChild(btn);
