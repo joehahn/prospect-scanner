@@ -361,6 +361,15 @@ CREATE TABLE IF NOT EXISTS paste_asks (
   note      TEXT
 );
 
+-- People held off Profiles to paste until a date: no profile can be found for
+-- them yet (lead paste-hold). Their rating and card are unchanged; they come
+-- back on the list when the date passes.
+CREATE TABLE IF NOT EXISTS paste_holds (
+  person_id TEXT PRIMARY KEY REFERENCES people(id),
+  until     TEXT NOT NULL,
+  note      TEXT
+);
+
 -- Pastes refused on the assistant's view (wrong person, name not on the page,
 -- profile already on another record), kept with their text so the operator can
 -- store one anyway, store it on another card, or dismiss it, without anyone

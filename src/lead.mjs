@@ -68,6 +68,9 @@
 //   npm run lead -- paste-ask  --person <id>[,<id>...] [--note "..."] | --drop <id>[,...]
 //                              put people at the top of Ready and Profiles to paste,
 //                              whatever their rating, until their profile is pasted
+//   npm run lead -- paste-hold --person <id>[,<id>...] --until YYYY-MM-DD [--note "..."] | --drop <id>[,...]
+//                              keep people off Profiles to paste until a date, when no
+//                              profile can be found for them yet; nothing else changes
 //   npm run lead -- reply      --outreach <id> --sentiment positive|negative|neutral|bounced
 //                              [--date YYYY-MM-DD] [--outcome "..."] [--file reply.txt]
 //   npm run lead -- edgar      [--days 4] [--dry]
@@ -1522,6 +1525,27 @@ function pasteAsk(db, args) {
   }
 }
 
+function pasteHold(db, args) {
+  const ids = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
+  if (args.drop && args.drop !== true) {
+    for (const id of ids(args.drop)) {
+      const n = db.prepare('DELETE FROM paste_holds WHERE person_id = ?').run(id).changes;
+      console.log(n ? `released ${id}` : `not held: ${id}`);
+    }
+    return;
+  }
+  const until = String(requireArg(args, 'until', 'paste-hold'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error(`--until is a date, YYYY-MM-DD; got "${until}"`);
+  const note = args.note && args.note !== true ? String(args.note) : null;
+  for (const id of ids(requireArg(args, 'person', 'paste-hold'))) {
+    const p = db.prepare('SELECT name FROM people WHERE id = ?').get(id);
+    if (!p) { console.log(`no person "${id}"`); continue; }
+    db.prepare(`INSERT INTO paste_holds (person_id, until, note) VALUES (?, ?, ?)
+                ON CONFLICT(person_id) DO UPDATE SET until = excluded.until, note = excluded.note`).run(id, until, note);
+    console.log(`held off Profiles to paste until ${until}: ${bold(p.name)}`);
+  }
+}
+
 /** Record a reply the operator pasted in. Classifies nothing automatically yet. */
 /**
  * A CONNECTION REQUEST ACCEPTED IS NOT A REPLY, AND IT IS NOT NOTHING. Added
@@ -2891,6 +2915,7 @@ async function main() {
       case 'merge-org':  mergeOrg(db, args); break;
       case 'accepted':   accepted(db, args); break;
       case 'paste-ask':  pasteAsk(db, args); break;
+      case 'paste-hold': pasteHold(db, args); break;
       case 'reply':      reply(db, args); break;
       case 'list': case undefined: list(db, args); break;
       default:
@@ -2900,7 +2925,7 @@ async function main() {
     // Rebuild only for the verbs that alter a card. `vet`, `domains` and the
     // sweeps are bulk stages the operator runs deliberately and follows with
     // rank; rebuilding mid-sweep would be noise.
-    if (['paste', 'sent', 'move', 'unsend', 'reply', 'add-person', 'paste-ask'].includes(cmd)
+    if (['paste', 'sent', 'move', 'unsend', 'reply', 'add-person', 'paste-ask', 'paste-hold'].includes(cmd)
         && !args['no-dash']) {
       try {
         const { execFileSync } = await import('node:child_process');

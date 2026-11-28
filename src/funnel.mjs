@@ -184,8 +184,12 @@ export function pasteQueue(db, n = 5, { unclearOnly = false } = {}) {
   const out = [];
   // A name held off the ready list has no card to paste into (employer.mjs).
   const held = unconfirmedEmployer(db);
+  // Or one held until a date because no profile can be found yet (lead paste-hold).
+  const today = new Date().toLocaleDateString('en-CA');
+  const onHold = new Set(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_holds'`).get()
+    ? db.prepare('SELECT person_id FROM paste_holds WHERE until > ?').pluck().all(today) : []);
   for (const p of strongWritable(db)) {
-    if (p.has_profile || held.has(p.person_id) || firms.has(p.org_id) || (unclearOnly && !seatUnclear(p))) continue;
+    if (p.has_profile || held.has(p.person_id) || onHold.has(p.person_id) || firms.has(p.org_id) || (unclearOnly && !seatUnclear(p))) continue;
     firms.add(p.org_id);
     out.push({ ...p, seat_unclear: seatUnclear(p) });
     if (out.length >= n) break;
