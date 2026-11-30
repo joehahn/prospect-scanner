@@ -1516,7 +1516,10 @@ const WORTH_KINDS = new Set(['employer_change', 'leadership_change', 'regulatory
 const NO_SESSION = /no session title published/i;
 const PERSON_EVENTS = ['announcement', 'news_event', 'employer_change', 'leadership_change', 'regulatory_filing', 'public_utterance', 'article', 'board_seats'];
 function eventsSinceAccept(db) {
-  const people = db.prepare(`
+  return eventsFor(db, acceptedQuiet(db), WORTH_DAYS);
+}
+function acceptedQuiet(db) {
+  return db.prepare(`
     SELECT p.id, p.name, p.title, p.profile_url, p.org_id, g.name AS org_name, MIN(r.responded_at) AS accepted_at,
            (SELECT MAX(y.sent_at) FROM outreach y WHERE y.person_id = p.id) AS last_sent
       FROM responses r JOIN outreach x ON x.id = r.outreach_id
@@ -1529,6 +1532,9 @@ function eventsSinceAccept(db) {
        AND NOT EXISTS (SELECT 1 FROM do_not_contact n WHERE n.person_id = p.id)
        AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now'))
      GROUP BY p.id`).all();
+}
+/** Per person, the dated events first seen after `last_sent`; `worthDays` is how recent counts as worth a note. */
+function eventsFor(db, people, worthDays) {
   const ev = db.prepare(`SELECT kind, claim, source_url, retrieved_at FROM evidence WHERE person_id = ?
       AND kind IN (${PERSON_EVENTS.map(() => '?').join(',')}) ORDER BY retrieved_at`);
   const sig = db.prepare(`SELECT s.trigger_id, s.detected_at, e.claim, e.source_url FROM signals s
@@ -1541,7 +1547,7 @@ function eventsSinceAccept(db) {
   const talkKey = (claim) => String(claim).replace(/\([^)]*\)/g, '').replace(/\s+on:.*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const today = new Date().toLocaleDateString('en-CA');
   const recentCutoff = new Date(Date.now() - 14 * 864e5).toLocaleDateString('en-CA');
-  const worthCutoff = new Date(Date.now() - WORTH_DAYS * 864e5).toLocaleDateString('en-CA');
+  const worthCutoff = new Date(Date.now() - worthDays * 864e5).toLocaleDateString('en-CA');
   const out = [];
   for (const p of people) {
     const events = [];
@@ -1571,7 +1577,7 @@ function eventsSinceAccept(db) {
       events.push({ day, what, url: e.source_url, worth, after });
     }
     for (const s of sig.all(p.org_id, p.last_sent)) {
-      events.push({ day: String(s.detected_at).slice(0, 10), what: `At ${p.org_name}: ${s.claim ?? s.trigger_id.replace(/_/g, ' ')}`, url: s.source_url, worth: false });
+      events.push({ day: String(s.detected_at).slice(0, 10), what: `At ${p.org_name}: ${s.claim ?? s.trigger_id.replace(/_/g, ' ')}`, url: s.source_url, worth: false, firm: true });
     }
     for (const c of posts.all(p.id, p.last_sent)) {
       events.push({ day: c.post_date, what: `Posted: ${String(c.post_excerpt ?? '').slice(0, 160)}`, url: c.source_url, worth: c.post_date >= worthCutoff });
@@ -1605,13 +1611,64 @@ still ahead, with the day they turn live. Nothing here is due.</p>
 ${rows.length ? eventsTable(rows) : '<p class="dim">Nothing has happened since your last note to anyone who accepted and stayed quiet.</p>'}</section>`;
 }
 
-function eventsTable(rows) {
+function eventsTable(rows, { when = 'Accepted · your last note', first = (r) => r.accepted_at } = {}) {
   const item = (e) => `<li${e.worth ? '' : ' class="dim"'}><span class="dim">${esc(e.day)}</span> ${e.worth ? '<b>Worth a note:</b> ' : ''}${esc(e.what)}${e.after ? ` <i>(live after ${esc(e.after)})</i>` : ''}${e.url ? ` <a href="${esc(e.url)}" target="_blank" rel="noopener">source</a>` : ''}</li>`;
-  return `<table><thead><tr><th>Person</th><th>Accepted · your last note</th><th>What happened since</th></tr></thead><tbody>
+  return `<table><thead><tr><th>Person</th><th>${when}</th><th>What happened since</th></tr></thead><tbody>
 ${rows.map((r) => `<tr${r.worth ? '' : ' style="opacity:.6"'}><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.title ?? '')}</span><br>${esc(r.org_name)} ${searchLink(r.name, r.org_name, r.profile_url)}</td>
-<td>${esc(String(r.accepted_at).slice(0, 10))}<br><span class="dim">${esc(r.last_sent)}</span></td>
+<td>${esc(String(first(r) ?? '').slice(0, 10))}<br><span class="dim">${esc(r.last_sent)}</span></td>
 <td><ul>${r.events.map(item).join('')}</ul></td></tr>`).join('\n')}
 </tbody></table>`;
+}
+
+// INMAIL CANDIDATES (2026-11-30, the operator: "yes add the InMail candidates
+// list"). His InMail rule (2026-10-27): only a 4 or 5 with a dated event under
+// 14 days old and no other way in. Here, no other way in means a connection
+// request sent 14+ days ago, never accepted or answered, and nothing sent since.
+// The event must be new since that request, so the InMail answers news rather
+// than chasing silence. Usually short; it fills only when both are true.
+const INMAIL_WAIT_DAYS = 14;
+const INMAIL_EVENT_DAYS = 14;
+function inmailCandidates(db) {
+  const people = db.prepare(`
+    SELECT p.id, p.name, p.title, p.profile_url, p.org_id, g.name AS org_name,
+           x.sent_at AS request_sent, x.sent_at AS last_sent
+      FROM outreach x JOIN people p ON p.id = x.person_id JOIN orgs g ON g.id = p.org_id
+     WHERE x.channel = 'linkedin_connect_note' AND x.sent_at <= date('now', '-${INMAIL_WAIT_DAYS} days')
+       AND NOT EXISTS (SELECT 1 FROM outreach y WHERE y.person_id = p.id AND y.sent_at > x.sent_at)
+       AND NOT EXISTS (SELECT 1 FROM responses r JOIN outreach z ON z.id = r.outreach_id WHERE z.person_id = p.id)
+       AND NOT EXISTS (SELECT 1 FROM do_not_contact n WHERE n.person_id = p.id OR n.org_id = p.org_id)
+       AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now'))
+       AND COALESCE((SELECT v.verdict FROM verdicts v WHERE v.person_id = p.id ORDER BY v.id DESC LIMIT 1), '') <> 'skip'
+     GROUP BY p.id`).all();
+  const rating = db.prepare(`SELECT compelling FROM judgments WHERE person_id = ?
+      AND batch = (SELECT MAX(batch) FROM judgments WHERE person_id = ?)`);
+  const strong = people.filter((p) => {
+    const c = rating.all(p.id, p.id).map((r) => r.compelling ?? 0).sort((a, b) => a - b);
+    return c.length && c[Math.floor(c.length / 2)] >= 4;
+  });
+  const cut = new Date(Date.now() - INMAIL_EVENT_DAYS * 864e5).toLocaleDateString('en-CA');
+  return eventsFor(db, strong, INMAIL_EVENT_DAYS)
+    // Firm news counts; a colleague's talk at the firm does not, being someone else's.
+    .map((r) => ({ ...r, events: r.events.filter((e) => e.day >= cut
+      && (e.worth || (e.firm && !UPCOMING_TALK.test(e.what) && !/\bspoke\b|\bspeaking\b/i.test(e.what)))) }))
+    .filter((r) => r.events.length)
+    .map((r) => ({ ...r, worth: true }));
+}
+
+function inmailPanel(db) {
+  const rows = inmailCandidates(db);
+  if (!rows.length) return '';
+  const draft = (r) => `<form method="post" action="${SERVER}/note" class="inline">
+     <input type="hidden" name="person" value="${esc(r.id)}">
+     <input type="hidden" name="channel" value="linkedin_inmail">
+     <input type="hidden" name="back" value="">
+     <button type="submit" name="do" value="draft">Draft an InMail</button></form>`;
+  return `<section class="panel" id="inmail"><h2>InMail candidates: ${rows.length}</h2>
+<p class="lead">Rated 4 or 5, a connection request sent ${INMAIL_WAIT_DAYS}+ days ago that was never accepted, nothing
+sent since, and something dated in the last ${INMAIL_EVENT_DAYS} days that a longer note could answer. The InMail is
+about the new event, not the request. None of this is due.</p>
+${eventsTable(rows, { when: 'Request sent' , first: (r) => r.request_sent })}
+<p class="dim">${rows.map((r) => `${esc(r.name)}: ${draft(r)}`).join(' &middot; ')}</p></section>`;
 }
 
 // GONE QUIET AFTER A YES (2026-11-20, the operator: "should this solution
@@ -2508,10 +2565,14 @@ Plotly.newPlot('c-stage', [{ type:'bar', orientation:'h', y:${JSON.stringify(byS
 // profile has not arrived since, and who have not been written to.
 function askedToPaste(db) {
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_asks'`).get()) return new Map();
+  // A paste-hold (lead paste-hold) takes them off this list too until it ends.
+  const held = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_holds'`).get()
+    ? `AND a.person_id NOT IN (SELECT person_id FROM paste_holds WHERE until > date('now'))` : '';
   const rows = db.prepare(`SELECT a.person_id FROM paste_asks a
       WHERE NOT EXISTS (SELECT 1 FROM evidence e WHERE e.person_id = a.person_id
                           AND e.kind = 'operator_profile' AND e.retrieved_at >= a.asked_at)
         AND a.person_id NOT IN (SELECT person_id FROM outreach WHERE person_id IS NOT NULL)
+        ${held}
       ORDER BY a.asked_at, a.rowid`).pluck().all();
   return new Map(rows.map((id, i) => [id, i]));
 }
@@ -3719,6 +3780,7 @@ ${tile({ label: 'AI spend, all time', value: `$${Number(sp.total).toFixed(2)}`, 
 ${costTiles}
 ${goneQuietPanel(db)}
 ${acceptedPanel(db, d)}
+${inmailPanel(db)}
 ${eventsPanel(db, { worthOnly: true, all: EVENTS })}
 ${commentsPanel(db)}
 <section class="panel"><h2>Everyone in the book</h2>
