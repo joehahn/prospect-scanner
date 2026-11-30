@@ -39,3 +39,23 @@ test('an agenda more than six months past is set aside', () => {
   assert.equal(longPast(ev(4, 'Summit', 'October 1, 2026'), today), false);
   assert.equal(longPast(ev(5, 'Summit'), today), false);
 });
+
+test('an empty agenda read again never takes a new agenda\'s place', () => {
+  const today = '2026-11-30';
+  const rows = [
+    { ...ev(1, 'Procurement Leaders', 'December 2, 2026'), status: 'empty' },
+    { ...ev(2, 'Data Summit', 'May 5, 2027'), status: 'pending' },
+    { ...ev(3, 'Retail Week', 'January 9, 2027'), status: 'pending' },
+  ];
+  assert.deepEqual(pickToRead(rows, mech, 2, today).map((r) => r.id), [3, 2]);
+  assert.deepEqual(pickToRead(rows, mech, 3, today).map((r) => r.id), [3, 2, 1]);
+});
+
+test('a long agenda is split into parts at line ends, losing nothing', async () => {
+  const { agendaParts } = await import('../src/conferences.mjs');
+  const text = Array.from({ length: 3000 }, (_, i) => `Speaker ${i}, Title, Firm`).join('\n');
+  const parts = agendaParts(text, 20000);
+  assert.ok(parts.length >= 3 && parts.every((p) => p.length <= 20000));
+  assert.equal(parts.join(''), text);
+  assert.deepEqual(agendaParts('short page'), ['short page']);
+});

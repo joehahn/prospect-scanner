@@ -417,14 +417,41 @@ const dayText = (page) => {
 };
 
 /** Speakers off one page, each name checked against the page's own text. */
+// A LONG AGENDA IS READ IN PARTS (2026-11-30). Two large summits' speaker lists
+// overran the answer's 16,000 tokens on every read and sat waiting for days. Each
+// part is read on its own and the speakers joined; the event's date and country
+// come from the first part that names them.
+export function agendaParts(text, size = 20000) {
+  const parts = [];
+  let rest = text;
+  while (rest.length > size) {
+    const cut = rest.lastIndexOf('\n', size);
+    const at = cut > size / 2 ? cut : size;
+    parts.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  if (rest.trim() || !parts.length) parts.push(rest);
+  return parts;
+}
+
 async function speakersOn(db, cfg, runId, page) {
-  const res = await complete(db, runId, { model: cfg.models?.cheap, system: promptBody(AGENDA_FILE),
-    schema: AGENDA_SCHEMA, effort: 'low', thinking: false, maxTokens: 16000, messages: [{ role: 'user',
-      content: `## Page: ${page.url}\n${page.title ?? ''}\n\n${dayText(page).slice(0, 60000)}` }] });
-  const all = res.data?.speakers ?? [];
+  const all = [];
+  const seen = new Set();
+  let when = ''; let country = '';
+  for (const part of agendaParts(dayText(page).slice(0, 60000))) {
+    const res = await complete(db, runId, { model: cfg.models?.cheap, system: promptBody(AGENDA_FILE),
+      schema: AGENDA_SCHEMA, effort: 'low', thinking: false, maxTokens: 16000, messages: [{ role: 'user',
+        content: `## Page: ${page.url}\n${page.title ?? ''}\n\n${part}` }] });
+    for (const sp of res.data?.speakers ?? []) {
+      const key = `${sp.name ?? ''}|${sp.org ?? sp.firm ?? ''}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key); all.push(sp);
+    }
+    when ||= res.data?.event_when ?? '';
+    country ||= res.data?.event_country ?? '';
+  }
   const kept = verifiedSpeakers(all, page.text);
-  return { kept, dropped: all.length - kept.length, when: res.data?.event_when ?? '',
-    country: res.data?.event_country ?? '' };
+  return { kept, dropped: all.length - kept.length, when, country };
 }
 
 // NEAREST EVENTS FIRST (2026-11-09). The waiting agendas were read in the
@@ -461,7 +488,9 @@ export function readTier(c, mech = {}) {
   return 1;
 }
 export function pickToRead(rows, mech = {}, limit = 3, today) {
-  const sorted = [...rows].sort((a, b) => readTier(a, mech) - readTier(b, mech)
+  // A retry never takes a new agenda's place: anything not read before goes first.
+  const retry = (r) => (r.status === 'empty' || r.status === 'stale' ? 1 : 0);
+  const sorted = [...rows].sort((a, b) => retry(a) - retry(b) || readTier(a, mech) - readTier(b, mech)
     || readOrder(a.when_text, today) - readOrder(b.when_text, today) || a.id - b.id);
   const share = Number(mech.read_last_share ?? 1);
   const capLast = Math.max(1, Math.round(limit * share));
@@ -500,8 +529,15 @@ async function read(db, cfg, b, args) {
   // and the reader resolved, 62 of 105 from Exa held speakers to load against
   // 35 of 98 from Tavily: Tavily leans to listing and ticket pages. With a daily
   // cap on reads, the order decides which get read.
+  // AN EMPTY AGENDA IS READ AGAIN (2026-11-30). Organisers post speakers one to
+  // three months before the event, so a page read early is often empty: 225
+  // were, and none was ever looked at again while the queue of new agendas ran
+  // down to 2. Each is retried every 30 days for six months after it was found;
+  // the six-month past-event check below still sets aside one already over.
   const waiting = db.prepare(`SELECT * FROM conferences WHERE status = 'pending'
       OR (status = 'stale' AND read_at < datetime('now', '-30 days'))
+      OR (status = 'empty' AND read_at < datetime('now', '-30 days')
+          AND found_at > datetime('now', '-180 days'))
       ORDER BY CASE found_by WHEN 'exa' THEN 0 ELSE 1 END, id`).all()
     .filter((r) => !ids || ids.includes(r.id));
   const past = db.prepare(`UPDATE conferences SET status = 'past', reason = ?, read_at = ? WHERE id = ?`);

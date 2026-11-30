@@ -1433,12 +1433,16 @@ function acceptedPanel(db, d) {
   // NOT A CONNECTION NOTE. Someone who accepted never gets another, and an
   // unused earlier version of the note they accepted showed here as the message
   // to send next.
+  // AND WRITTEN AFTER THE REQUEST WENT (2026-11-30). An InMail drafted the same
+  // morning, before he chose a connection request instead, showed here as the
+  // message to send after the accept.
   const draftOf = db.prepare(`SELECT id, version, channel, body, created_at FROM drafts
      WHERE person_id = ? AND outreach_id IS NULL AND sent_recorded_at IS NULL
-       AND channel <> 'linkedin_connect_note' ORDER BY id DESC LIMIT 1`);
+       AND channel <> 'linkedin_connect_note' AND created_at > ? ORDER BY id DESC LIMIT 1`);
   const carded = new Set((d.inFlight ?? []).map((p) => p.person_id));
   const items = rows.map((r) => {
-    const dr = draftOf.get(r.person_id);
+    const sentOn = db.prepare(`SELECT MAX(sent_at) s FROM outreach WHERE person_id = ?`).get(r.person_id)?.s ?? '';
+    const dr = draftOf.get(r.person_id, `${String(sentOn).slice(0, 10)}T23:59:59`);
     // The name opens their card on the left and their profile on the right, as
     // on the paste list (2026-11-16, his request); the row's own profile link
     // is the one opened.
