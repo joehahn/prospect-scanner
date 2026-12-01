@@ -69,6 +69,8 @@
 //                              put people at the top of Ready and Profiles to paste,
 //                              whatever their rating, until their profile is pasted
 //   npm run lead -- paste-hold --person <id>[,<id>...] --until YYYY-MM-DD [--note "..."] | --drop <id>[,...]
+//   npm run lead -- write-queue --person <id>[,<id>...] [--note "..."] | --drop <id>[,...]
+//                              people to write to, in order, at the top of Ready
 //                              keep people off Profiles to paste until a date, when no
 //                              profile can be found for them yet; nothing else changes
 //   npm run lead -- reply      --outreach <id> --sentiment positive|negative|neutral|bounced
@@ -1525,6 +1527,33 @@ function pasteAsk(db, args) {
   }
 }
 
+/**
+ * TO WRITE TODAY (2026-12-01, the operator: "can you queue these cards up for
+ * me"): people to write to, in the order given, at the top of Ready, opened five
+ * at a time. Each leaves once a send to them is recorded. A list, not a verdict.
+ */
+function writeQueue(db, args) {
+  const ids = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
+  if (args.drop && args.drop !== true) {
+    for (const id of ids(args.drop)) {
+      const n = db.prepare('DELETE FROM write_queue WHERE person_id = ?').run(id).changes;
+      console.log(n ? `dropped ${id}` : `not on the list: ${id}`);
+    }
+    return;
+  }
+  const at = new Date().toISOString();
+  const note = args.note && args.note !== true ? String(args.note) : null;
+  let pos = db.prepare('SELECT COALESCE(MAX(pos), 0) FROM write_queue').pluck().get();
+  for (const id of ids(requireArg(args, 'person', 'write-queue'))) {
+    const p = db.prepare('SELECT name FROM people WHERE id = ?').get(id);
+    if (!p) { console.log(`no person "${id}"`); continue; }
+    db.prepare(`INSERT INTO write_queue (person_id, queued_at, pos, note) VALUES (?, ?, ?, ?)
+                ON CONFLICT(person_id) DO UPDATE SET queued_at = excluded.queued_at, pos = excluded.pos, note = excluded.note`)
+      .run(id, at, ++pos, note);
+    console.log(`queued to write: ${bold(p.name)}`);
+  }
+}
+
 function pasteHold(db, args) {
   const ids = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
   if (args.drop && args.drop !== true) {
@@ -2925,6 +2954,7 @@ async function main() {
       case 'accepted':   accepted(db, args); break;
       case 'paste-ask':  pasteAsk(db, args); break;
       case 'paste-hold': pasteHold(db, args); break;
+      case 'write-queue': writeQueue(db, args); break;
       case 'reply':      reply(db, args); break;
       case 'list': case undefined: list(db, args); break;
       default:
@@ -2934,7 +2964,7 @@ async function main() {
     // Rebuild only for the verbs that alter a card. `vet`, `domains` and the
     // sweeps are bulk stages the operator runs deliberately and follows with
     // rank; rebuilding mid-sweep would be noise.
-    if (['paste', 'sent', 'move', 'unsend', 'reply', 'add-person', 'paste-ask', 'paste-hold'].includes(cmd)
+    if (['paste', 'sent', 'move', 'unsend', 'reply', 'add-person', 'paste-ask', 'paste-hold', 'write-queue'].includes(cmd)
         && !args['no-dash']) {
       try {
         const { execFileSync } = await import('node:child_process');

@@ -2393,7 +2393,8 @@ ${picked.filter((b) => b.cs.length).map((b) => { const r = record.get(b.from);
     return `<h3>Rated ${b.from}, likely to reach ${b.goal} or more: ${b.cs.length}</h3>
 <p class="lead dim">So far: ${r.pasted ? `${r.lifted} of ${r.pasted} pasted reached ${b.goal}` : 'none pasted yet'}.</p>
 ${b.cs.map((c) => (BLIND && !decided(c) ? blindCard(c) : openCard(c))).join('')}`; }).join('')}</section>` : '';
-  return intro + pastePanel(db, hasCard) + askedPanel + pickPanel
+  return intro + writePanel(db, cardOf, (c) => { const m = decided(c); return !!m && m.verdict !== 'write'; })
+    + pastePanel(db, hasCard) + askedPanel + pickPanel
     + `<section class="panel"><h2>${open.length} to decide${BLIND ? ', blind' : ', best first'}</h2>
 <p class="lead">${BLIND ? 'The judge has rated these 1 to 5; its rating stays hidden until you click, and the order here is neutral, so your answer is yours.'
   : ORDER === 'ranker'
@@ -2651,29 +2652,31 @@ document.addEventListener('click', (e) => {
 // pasted were repeats of the previous batch"). Kept per tab at first, so a
 // fresh tab, or a list rebuilt before the last pastes were judged, offered the
 // same five again. Now one record per day, shared by every tab of this page.
+// EACH LIST ITS OWN RECORD (same day, when To write today joined the page):
+// someone opened from the paste list this morning is not opened on the write list.
 (() => {
   const d = new Date();
-  const KEY = 'pasteOpened:' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
-  const save = (ids) => { try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch {} };
-  let opened = load();
+  const day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  const keyOf = (btn) => (btn.dataset.list === 'write' ? 'writeOpened:' : 'pasteOpened:') + day;
+  const load = (btn) => { try { return JSON.parse(localStorage.getItem(keyOf(btn)) || '[]'); } catch { return []; } };
+  const save = (btn, ids) => { try { localStorage.setItem(keyOf(btn), JSON.stringify(ids)); } catch {} };
   const refresh = (btn) => {
+    const opened = load(btn);
     const links = [...btn.closest('section').querySelectorAll('a.cardlink')];
     links.forEach((a) => { if (opened.includes(a.dataset.card)) a.style.opacity = '.45'; });
     const left = links.filter((a) => !opened.includes(a.dataset.card)).length;
     btn.textContent = left ? 'Open next ' + Math.min(5, left) + ' cards & profiles (' + left + ' left)' : 'All opened';
     btn.disabled = !left;
-    return links;
+    return { links, opened };
   };
   const init = () => document.querySelectorAll('button.openall').forEach(refresh);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('button.openall');
     if (!btn) return;
-    opened = [...new Set(load().concat(opened))];
-    const next = refresh(btn).filter((a) => !opened.includes(a.dataset.card)).slice(0, 5);
-    opened = opened.concat(next.map((a) => a.dataset.card));
-    save(opened);
+    const { links, opened } = refresh(btn);
+    const next = links.filter((a) => !opened.includes(a.dataset.card)).slice(0, 5);
+    save(btn, opened.concat(next.map((a) => a.dataset.card)));
     refresh(btn);
     next.reverse().forEach((a, i) => setTimeout(() => a.click(), i * 400));
   });
@@ -2717,6 +2720,50 @@ const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:ce
 // as the card's own arrow does (2026-11-14, his request).
 const pasteCardLink = (p) => `<a class="cardlink" href="?card=r-${esc(p.person_id)}" target="_blank" data-card="r-${
   esc(p.person_id)}" title="Opens their card and their profile, each in its own tab">${esc(p.name)}</a>`;
+
+// TO WRITE TODAY (2026-12-01, the operator: "can you queue these cards up for
+// me"): `lead write-queue`, in the order queued, opened five at a time. A person
+// leaves once a send to them is recorded on or after the day they were queued.
+// FILLED BY RULE (same day, the operator: "yes" to filling it after the morning
+// pastes). After his own picks, up to WRITE_LIST people: rated 3+, a profile
+// pasted in the last WRITE_PASTED_DAYS days, not written to, not decided
+// against, one per firm, in the judge's order. No model and no new judgement:
+// it is the top of Ready narrowed to people he has just pasted, refreshed with
+// every rebuild. Drafting stays his click.
+const WRITE_LIST = 15;
+const WRITE_PASTED_DAYS = 7;
+function writePanel(db, cardOf, decidedAgainst = () => false) {
+  if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'write_queue'`).get()) return '';
+  const mine = db.prepare(`SELECT q.person_id FROM write_queue q
+      WHERE NOT EXISTS (SELECT 1 FROM outreach x WHERE x.person_id = q.person_id AND x.sent_at >= substr(q.queued_at, 1, 10))
+        AND q.person_id NOT IN (SELECT person_id FROM do_not_contact WHERE person_id IS NOT NULL)
+      ORDER BY q.pos`).pluck().all().filter((id) => cardOf.has(id));
+  const since = new Date(Date.now() - WRITE_PASTED_DAYS * 864e5).toISOString();
+  const pasted = new Set(db.prepare(`SELECT DISTINCT person_id FROM evidence
+      WHERE kind = 'operator_profile' AND retrieved_at >= ?`).pluck().all(since));
+  const firms = new Set(mine.map((id) => cardOf.get(id).p.org_id));
+  const auto = [];
+  const pool = [...cardOf.values()].filter((c) => c.rating >= 3 && pasted.has(c.p.person_id)
+      && !mine.includes(c.p.person_id) && !decidedAgainst(c))
+    .sort((a, b) => b.rating - a.rating || Number(b.pick.value) - Number(a.pick.value)
+      || (a.pick.timing_days ?? 9e9) - (b.pick.timing_days ?? 9e9));
+  for (const c of pool) {
+    if (mine.length + auto.length >= Math.max(WRITE_LIST, mine.length)) break;
+    if (firms.has(c.p.org_id)) continue;
+    firms.add(c.p.org_id); auto.push(c.p.person_id);
+  }
+  const rows = [...mine, ...auto];
+  if (!rows.length) return '';
+  const item = (id, picked) => { const c = cardOf.get(id);
+    return `<li>${pasteCardLink(c.p)} · ${c.rating}/5 · ${esc(c.p.title ?? '')}, ${esc(c.p.org_name ?? '')}${
+      c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''}${picked ? ' · <i>your pick</i>' : ''}</li>`; };
+  return `<section class="panel"><h2>To write today: ${rows.length}</h2>
+<div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list and their profiles, each in its own tab">Open next 5 cards &amp; profiles</button></div>
+<p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days,
+one per firm, in the judge's order. Each card opens with its note box ready: click Draft. A name leaves once its send is recorded,
+or once you mark it Wouldn't.</p>
+<ol>${mine.map((id) => item(id, true)).join('')}${auto.map((id) => item(id, false)).join('')}</ol></section>`;
+}
 
 function pastePanel(db, hasCard = () => true) {
   const askedIds = askedToPaste(db);

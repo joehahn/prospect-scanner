@@ -370,6 +370,16 @@ CREATE TABLE IF NOT EXISTS paste_holds (
   note      TEXT
 );
 
+-- People queued to write to (lead write-queue), shown first on Ready with an
+-- Open next 5 button. Each leaves once a send to them is recorded after it was
+-- queued. A list, not a verdict: nothing about their rating or rank changes.
+CREATE TABLE IF NOT EXISTS write_queue (
+  person_id TEXT PRIMARY KEY REFERENCES people(id),
+  queued_at TEXT NOT NULL,
+  pos       INTEGER NOT NULL,
+  note      TEXT
+);
+
 -- Pastes refused on the assistant's view (wrong person, name not on the page,
 -- profile already on another record), kept with their text so the operator can
 -- store one anyway, store it on another card, or dismiss it, without anyone
