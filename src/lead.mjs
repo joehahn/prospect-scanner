@@ -2542,9 +2542,18 @@ async function edgarAppointments(db, cfg, args, { ua, start, end, floor, ceiling
   for (const f of inBand) {
     const text = await itemText(ua, f.url, { item: '5.02' });
     if (!text) continue;
-    const r = await complete(db, runId, { model: cfg.models.cheap, maxTokens: 1200, thinking: false, effort: 'low',
-      schema: SCHEMA, system: promptBody('prompts/read-appointment.md'),
-      messages: [{ role: 'user', content: `Filer: ${f.name}\nFiled: ${f.filed}\n\n${text}` }] });
+    // 4000, not 1200 (2026-12-01): a filing naming several officers, each with
+    // a claim, ran past 1200 and came back cut off mid-string, which failed the
+    // morning step twice. And one unreadable filing is skipped, not fatal.
+    let r;
+    try {
+      r = await complete(db, runId, { model: cfg.models.cheap, maxTokens: 4000, thinking: false, effort: 'low',
+        schema: SCHEMA, system: promptBody('prompts/read-appointment.md'),
+        messages: [{ role: 'user', content: `Filer: ${f.name}\nFiled: ${f.filed}\n\n${text}` }] });
+    } catch (e) {
+      console.log(dim(`  skipped ${f.name}: ${String(e.message).slice(0, 120)}`));
+      continue;
+    }
     cost += r.cost_usd ?? 0;
     const keep = (r.data?.appointed ?? []).filter((a) => a.name?.trim() && !a.interim && (!wanted || wanted.test(a.title ?? '')));
     for (const a of keep) {

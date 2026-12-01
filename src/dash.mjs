@@ -1421,6 +1421,11 @@ function acceptedRows(db) {
                AND substr(w.created_at, 1, 10) >= r.responded_at))
        AND NOT EXISTS (SELECT 1 FROM outreach y WHERE y.person_id = p.id AND y.sent_at > x.sent_at)
        AND NOT EXISTS (SELECT 1 FROM do_not_contact n WHERE n.person_id = p.id)
+       -- A REPLY IS AN ANSWER (2026-12-01, the operator asked for a polite
+       -- decline to leave this list). Someone who wrote back, even a no, is
+       -- not waiting on a first note; their reply is answered from the thread.
+       AND NOT EXISTS (SELECT 1 FROM responses h JOIN outreach z ON z.id = h.outreach_id WHERE z.person_id = p.id
+                        AND COALESCE(h.sentiment, '') NOT IN ('accepted', 'bounced'))
        -- HELD UNTIL A DATE THEY NAMED (2026-11-04). One accepted, asked to be
        -- written to at quarter's end, and still showed here as a message due.
        AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > ?)

@@ -89,7 +89,11 @@ const STRUCTURAL = /too (big|large|small)|caps the|sells|vendor of|competitor|co
 // list up to PASTE_TARGET after everyone rated 3+. `since` starts a fresh read:
 // only picks offered from then count. Read after 20 pasted: keep at 4+ lifted,
 // drop again at 2 or fewer.
-export const PICK_BANDS = [{ from: 2, goal: 3.5, since: '2026-12-01' }];
+// GOAL 3, SAME DAY, the operator's call after the first 21 pasted ("keep the
+// 2s, measured against reaching 3"): 1 reached 3.5 but 11 reached 3, the line
+// the paste list and his sends use. Chosen after seeing the result, so the
+// check that matters is whether these 3s are accepted as often as other 3s.
+export const PICK_BANDS = [{ from: 2, goal: 3, since: '2026-12-01' }];
 
 export function worthPasting(db, { from, n = 10 } = {}) {
   const rows = db.prepare(`SELECT j.person_id, j.compelling, j.verdict, j.need, j.owner, j.value, j.timing_days,
