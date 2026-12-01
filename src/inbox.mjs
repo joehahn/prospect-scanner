@@ -200,8 +200,8 @@ async function awaitBackgroundRead(person) {
   rmSync(mark, { force: true });
 }
 
-function ingest(fields, assistant = false) {
-  try { return ingestOne(fields, assistant); }
+async function ingest(fields, assistant = false) {
+  try { return await ingestOne(fields, assistant); }
   catch (e) {
     // Who and where ride on the refusal, so a refused paste can be kept.
     e.personId ??= (fields.person ?? '').trim() || null;
@@ -210,7 +210,7 @@ function ingest(fields, assistant = false) {
   }
 }
 
-function ingestOne(fields, assistant = false) {
+async function ingestOne(fields, assistant = false) {
   const text = (fields.text ?? '').trim();
   if (!text) throw new Error('Nothing pasted.');
   let personId = (fields.person ?? '').trim();
@@ -229,8 +229,10 @@ function ingestOne(fields, assistant = false) {
   // 83 pastes stored their text and never had it read: no in-seat date (which
   // gate and rank use for the fresh-appointment exemption), no remit, no facts,
   // and a title marked confirmed on a page that said the person had left.
+  // --no-dash: the queue ends in one shared rebuild (queuePaste); a rebuild
+  // inside each paste as well made two full ones per profile (2026-12-01).
   const args = ['run', 'lead', '--silent', '--', 'paste', '--person', personId,
-    '--provenance', 'operator_supplied', '--file', file, '--extract'];
+    '--provenance', 'operator_supplied', '--file', file, '--extract', '--no-dash'];
   const url = (fields.url ?? '').trim() || urlFrom(text);
   if (url) args.push('--url', url);
   for (const [k, v] of [['title', fields.title], ['degree', fields.degree],
@@ -254,7 +256,11 @@ function ingestOne(fields, assistant = false) {
   // pastes a dozen in a row. A wrong card or a killed firm still comes back on
   // the spot, from `lead paste --check`, the same code that refuses it later;
   // the rest runs in the queue below while he pastes the next one.
-  execFileSync('npm', [...args, '--check'], { cwd: ROOT, encoding: 'utf8' });
+  // NOT BLOCKING (2026-12-01, the operator: "next batch of 5 cards is still slow
+  // to load"). Run synchronously, the check held the whole server while it ran,
+  // and with judges and a rebuild busy beside it a card tab opened mid-paste
+  // waited until every queued check had finished.
+  await run([...args, '--check']);
   queuePaste(personId, args);
   return { personId, url };
 }
@@ -560,9 +566,16 @@ const AUTO_PASTE = String.raw`<script>(() => {
 // A FRESH POST IN THE PASTE (2026-10-17). `comment` looks at the Activity
 // section and costs nothing unless a post is a week old or less; when one is,
 // it drafts a comment and the main page shows it on the next rebuild.
+// ONE REBUILD, NOT ONE PER PASTE (2026-12-01). This ran its own `npm run dash`
+// after every paste's comment check, so a dozen pastes in a row meant several
+// full rebuilds at once (about 35 s of CPU each, one page 60 MB), the laptop
+// crawled and card tabs took minutes to open. The comment check now ends in the
+// shared rebuild below, which merges every request made while one is waiting.
 function commentInBackground(person) {
-  spawn('sh', ['-c', 'npm run comment --silent -- --person "$1" && npm run dash --silent', 'sh', person],
-    { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
+  const child = spawn('npm', ['run', 'comment', '--silent', '--', '--person', person],
+    { cwd: ROOT, stdio: 'ignore' });
+  child.on('exit', (code) => { if (code === 0) rebuild().catch(() => {}); });
+  child.on('error', () => {});
 }
 
 // COMMENTED / SKIP / REPLIED / EMAIL, from the main page's comment list.
@@ -626,7 +639,7 @@ async function note(fields) {
     if (!body) throw new Error('Nothing in the note box to record as sent.');
     const file = join(tmp, `${person}.sent.txt`);
     writeFileSync(file, `${body}\n`);
-    const args = ['run', 'lead', '--silent', '--', 'sent', '--person', person,
+    const args = ['run', 'lead', '--silent', '--', 'sent', '--no-dash', '--person', person,
       '--channel', channel, '--file', file];
     if (service) args.push('--service', service);
     const subj = (fields.subject ?? '').trim();
@@ -682,7 +695,7 @@ async function note(fields) {
     }
   }
 
-  const args = ['run', 'draft', '--silent', '--', '--person', person, '--channel', channel, '--force'];
+  const args = ['run', 'draft', '--silent', '--', '--person', person, '--channel', channel, '--force', '--no-dash'];
   // NOT on a fresh draft: the box's hidden service is the LAST draft's offer,
   // and passing it pinned every redraft to it, over a read that now says
   // otherwise. The read picks; a revise keeps the draft it revises.
@@ -693,7 +706,7 @@ async function note(fields) {
     if (!r) throw new Error('Say what to change, then press Go.');
     // --revise rewrites the latest draft (on another channel when the box switched
     // channel); --force would start a new one.
-    const a = ['run', 'draft', '--silent', '--', '--person', person,
+    const a = ['run', 'draft', '--silent', '--', '--no-dash', '--person', person,
       '--channel', channel, '--revise', r];
     if (service) a.push('--service', service);
     return runDraft(a, person);
@@ -821,7 +834,7 @@ function handle(req, res) {
   if (url.pathname === '/refusal' && req.method === 'POST') {
     let raw = '';
     req.on('data', (c) => { raw += c; if (raw.length > 1e5) req.destroy(); });
-    req.on('end', () => {
+    req.on('end', async () => {
       const f = Object.fromEntries(new URLSearchParams(raw));
       const back = (f.back ?? '').trim() || '/';
       const r = db.prepare('SELECT * FROM paste_refusals WHERE id = ? AND resolved_at IS NULL').get(Number(f.id));
@@ -832,7 +845,7 @@ function handle(req, res) {
       const person = (f.person ?? '').trim() || r.person_id;
       try {
         // Stored as hers: her degree never becomes his.
-        const out = ingest({ text: r.text, url: r.url ?? '', person: person ?? '', force: f.force ? '1' : '' }, true);
+        const out = await ingest({ text: r.text, url: r.url ?? '', person: person ?? '', force: f.force ? '1' : '' }, true);
         done(`${f.force ? 'forced' : 'stored'} ${out.personId}`);
         console.log(`  refused paste #${r.id} ${f.force ? 'forced onto' : 'stored on'} ${out.personId}`);
         res.writeHead(303, { location: back }).end();
@@ -890,7 +903,7 @@ function handle(req, res) {
       // call and sends a decided card back to blind.
       await pasteSettled(f.person);
       try {
-        const args = ['run', 'lead', '--silent', '--', 'verdict', '--person', String(f.person ?? ''),
+        const args = ['run', 'lead', '--silent', '--', 'verdict', '--no-dash', '--person', String(f.person ?? ''),
           // The dashboard script disables buttons while working, and a disabled
           // button's value is not posted; it copies the pressed value into
           // `do` first. Read either, or every click from a card fails.
@@ -939,11 +952,11 @@ function handle(req, res) {
   if (url.pathname === '/paste') {
     let raw = '';
     req.on('data', (c) => { raw += c; if (raw.length > 4e6) req.destroy(); });
-    req.on('end', () => {
+    req.on('end', async () => {
       const f = Object.fromEntries(new URLSearchParams(raw));
       const back = (f.back ?? '').trim() || '/';
       try {
-        const r = ingest(f, assistant);
+        const r = await ingest(f, assistant);
         res.writeHead(303, { location: `${back}${back.includes('#') ? '' : '#'}` }).end();
         console.log(`  queued ${r.personId}${r.url ? ` · ${r.url}` : ''}${assistant ? ' · BY THE ASSISTANT' : ''}`);
       } catch (e) {
@@ -1014,7 +1027,18 @@ function handle(req, res) {
   });
 }
 
-createServer(handle).listen(PORT, '127.0.0.1', () => {
+// SLOW REQUESTS ARE LOGGED (2026-12-01), and so is any second the server could
+// not answer at all, so a slow card tab can be traced to its cause.
+const timed = (req, res) => {
+  const t = Date.now();
+  res.on('finish', () => { const ms = Date.now() - t;
+    if (ms > 2000) console.log(`  slow: ${req.method} ${String(req.url).slice(0, 70)} took ${(ms / 1000).toFixed(1)} s`); });
+  return handle(req, res);
+};
+let tick = Date.now();
+setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now();
+  if (lag > 1500) console.log(`  server stalled ${(lag / 1000).toFixed(1)} s`); }, 1000).unref();
+createServer(timed).listen(PORT, '127.0.0.1', () => {
   console.log(`\n  DASHBOARDS   http://127.0.0.1:${PORT}/index.html`);
   console.log('               open them here, not from disk, and every card that needs a');
   console.log('               profile has its own paste box. A paste is checked, then queued:');
@@ -1024,7 +1048,7 @@ createServer(handle).listen(PORT, '127.0.0.1', () => {
   console.log('\n  Local only, nothing listens when this stops. Ctrl-C when done.\n');
 });
 if (REMOTE) {
-  createServer(handle).listen(PORT, REMOTE, () => {
+  createServer(timed).listen(PORT, REMOTE, () => {
     console.log(`  ASSISTANT    http://${REMOTE}:${PORT}/  (private network; decisions disabled)\n`);
   }).on('error', (e) => console.log(`  ASSISTANT    not listening on ${REMOTE}: ${e.code || e.message}\n`));
 }

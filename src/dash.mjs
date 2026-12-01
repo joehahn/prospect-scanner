@@ -12,7 +12,19 @@
 // Usage:  npm run dash            writes data/dashboard.html
 //         npm run dash -- --open  and opens it
 
-import { writeFileSync, mkdirSync, readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
+import { writeFileSync as writeNow, renameSync, mkdirSync, readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
+
+// WHOLE PAGES ONLY (2026-12-01, the operator: "i loaded next 5 to paste but
+// their cards arent fully loaded"). The inbox server rebuilds these pages after
+// each run of pastes while the operator is opening cards from them; a page
+// written in place could be served half-written, and a card cut off. Each is
+// written beside itself and renamed over the old one, which a reader sees
+// either before or after, never during.
+function writeFileSync(f, data) {
+  const tmp = `${f}.${process.pid}.tmp`;
+  writeNow(tmp, data);
+  renameSync(tmp, f);
+}
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
