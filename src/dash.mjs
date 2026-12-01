@@ -29,7 +29,7 @@ import { historyFor, classify } from './suppression.mjs';
 import { noteOnly, isDeclined } from './note-text.mjs';
 import { noteBody, retiredPhrases, retiredHits, seenTalkHits } from './checks.mjs';
 import { upcomingTalks } from './events.mjs';
-import { pasteQueue, worthPasting, recordPicks, pickResults, PICK_BANDS } from './funnel.mjs';
+import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS } from './funnel.mjs';
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
 import { sends, matureRequests } from './outcomes.mjs';
@@ -2319,8 +2319,11 @@ ${balanceForm}</section>`;
   // WORTH A PASTE (funnel.mjs worthPasting): per band, the people a profile is
   // most likely to lift, each recorded the first time it is offered.
   const cardOf = new Map(cards.map((c) => [c.p.person_id, c]));
+  // Since 2026-12-01 they fill the day's paste list up to its target (liftPicks).
+  const hasCard = (id) => cardOf.has(id);
+  const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size, ok: hasCard });
   const picked = PICK_BANDS.map((band) => {
-    const ps = worthPasting(db, { from: band.from }).filter((p) => !askedIds.has(p.person_id) && cardOf.has(p.person_id));
+    const ps = lifts.filter((p) => p.band === band);
     recordPicks(db, ps, band.from);
     return { ...band, cs: ps.map((p) => cardOf.get(p.person_id)) };
   });
@@ -2373,7 +2376,7 @@ ${picked.filter((b) => b.cs.length).map((b) => { const r = record.get(b.from);
     return `<h3>Rated ${b.from}, likely to reach ${b.goal} or more: ${b.cs.length}</h3>
 <p class="lead dim">So far: ${r.pasted ? `${r.lifted} of ${r.pasted} pasted reached ${b.goal}` : 'none pasted yet'}.</p>
 ${b.cs.map((c) => (BLIND && !decided(c) ? blindCard(c) : openCard(c))).join('')}`; }).join('')}</section>` : '';
-  return intro + pastePanel(db) + askedPanel + pickPanel
+  return intro + pastePanel(db, hasCard) + askedPanel + pickPanel
     + `<section class="panel"><h2>${open.length} to decide${BLIND ? ', blind' : ', best first'}</h2>
 <p class="lead">${BLIND ? 'The judge has rated these 1 to 5; its rating stays hidden until you click, and the order here is neutral, so your answer is yours.'
   : ORDER === 'ranker'
@@ -2558,7 +2561,8 @@ Plotly.newPlot('c-stage', [{ type:'bar', orientation:'h', y:${JSON.stringify(byS
 
 // SCOREBOARD: the judge against the old ranker (measures.mjs, shared with
 // `judge --scoreboard`).
-// PASTE THESE TODAY: the five strongest people rated 3+ with no profile on file
+// PASTE THESE TODAY: the strongest people rated 3+ with no profile on file, up to
+// PASTE_LIST (funnel.mjs)
 // (funnel.mjs pasteQueue), those there to settle the seat marked. Each links to
 // its card below, where the paste box and the profile search are.
 // Person id -> order asked, for people asked to paste (lead paste-ask) whose
@@ -2621,12 +2625,42 @@ document.addEventListener('click', (e) => {
 // burst, the browser placed the tabs as they finished opening, so a card and
 // its profile often landed apart; clicked one by one they always sat
 // together. Pop-ups are allowed for this page, so a delayed open still opens.
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest && e.target.closest('button.openall');
-  if (!btn) return;
-  const links = [...btn.closest('section').querySelectorAll('a.cardlink')].reverse();
-  links.forEach((a, i) => setTimeout(() => a.click(), i * 400));
-});
+// FIVE AT A TIME (2026-12-01, the operator: "only pop 5 cards open at once ...
+// while also having little latency when grabbing next 5"). The whole list is on
+// the page, so the next five are taken here, in the browser, with no trip to the
+// server: each press opens the first five not yet opened today.
+// The names already opened are dimmed, and the button counts what is left.
+// TODAY, IN EVERY TAB (same day, the operator: "some of the new cards i just
+// pasted were repeats of the previous batch"). Kept per tab at first, so a
+// fresh tab, or a list rebuilt before the last pastes were judged, offered the
+// same five again. Now one record per day, shared by every tab of this page.
+(() => {
+  const d = new Date();
+  const KEY = 'pasteOpened:' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
+  const save = (ids) => { try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch {} };
+  let opened = load();
+  const refresh = (btn) => {
+    const links = [...btn.closest('section').querySelectorAll('a.cardlink')];
+    links.forEach((a) => { if (opened.includes(a.dataset.card)) a.style.opacity = '.45'; });
+    const left = links.filter((a) => !opened.includes(a.dataset.card)).length;
+    btn.textContent = left ? 'Open next ' + Math.min(5, left) + ' cards & profiles (' + left + ' left)' : 'All opened';
+    btn.disabled = !left;
+    return links;
+  };
+  const init = () => document.querySelectorAll('button.openall').forEach(refresh);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('button.openall');
+    if (!btn) return;
+    opened = [...new Set(load().concat(opened))];
+    const next = refresh(btn).filter((a) => !opened.includes(a.dataset.card)).slice(0, 5);
+    opened = opened.concat(next.map((a) => a.dataset.card));
+    save(opened);
+    refresh(btn);
+    next.reverse().forEach((a, i) => setTimeout(() => a.click(), i * 400));
+  });
+})();
 `;
 const COPY_JS = `// One delegated listener for every copy button on the page. Falls back to
 // selecting the text when the clipboard API is unavailable, which it is on a
@@ -2650,7 +2684,7 @@ function selectInstead(b) {
 }
 `;
 
-// ONE BUTTON OPENS THE WHOLE LIST (2026-11-17, his request): every name's card
+// ONE BUTTON OPENS THE LIST, FIVE AT A TIME (2026-11-17, five since 12-01): each name's card
 // and profile, as if he had clicked each name in turn.
 // "5 more" (2026-11-18): the next five the list would offer, asked for on the
 // server (inbox.mjs moreToPaste). Class pb, so it stays live on the assistant's view.
@@ -2658,15 +2692,16 @@ const MORE_TO_PASTE = `<form method="post" action="${SERVER}/more-to-paste" clas
 <button type="submit" title="Adds the next five strongest people with no profile on file to this list">5 more to paste</button></form>`;
 // A div, not a p: a form cannot sit inside a p, so the browser closed the p
 // before it and "5 more" fell to its own line below Open all.
-const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><button type="button" class="openall" title="Opens every card on this list and its profile, each in its own tab">Open all cards &amp; profiles</button>
-${MORE_TO_PASTE}</div>`;
+// Since 2026-12-01 the button opens five at a time and the list already holds
+// everyone, so "5 more" shows only when the list is empty.
+const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><button type="button" class="openall" title="Opens the next five cards on this list and their profiles, each in its own tab">Open next 5 cards &amp; profiles</button></div>`;
 
 // A paste-list name opens its card on the left and the profile on the right,
 // as the card's own arrow does (2026-11-14, his request).
 const pasteCardLink = (p) => `<a class="cardlink" href="?card=r-${esc(p.person_id)}" target="_blank" data-card="r-${
   esc(p.person_id)}" title="Opens their card and their profile, each in its own tab">${esc(p.name)}</a>`;
 
-function pastePanel(db) {
+function pastePanel(db, hasCard = () => true) {
   const askedIds = askedToPaste(db);
   const askedList = askedIds.size ? db.prepare(`SELECT p.id person_id, p.name, p.title, o.name org_name, p.org_id, p.profile_url
       FROM people p LEFT JOIN orgs o ON o.id = p.org_id WHERE p.id IN (${[...askedIds.keys()].map(() => '?').join(',')})`)
@@ -2676,19 +2711,25 @@ function pastePanel(db) {
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}
   <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url)}</li>`).join('')}</ol>` : '';
   const q = pasteQueue(db).filter((p) => !askedIds.has(p.person_id));
-  if (askedHtml && !q.length) {
+  // Worth a paste picks fill the list to its target, after the 3+ (liftPicks).
+  const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size, ok: hasCard });
+  const liftHtml = lifts.length ? `<p class="lead"><b>Rated ${lifts[0].band.from}, a profile may lift them:</b>
+held back for thin evidence, in a seat that owns the work. Their cards are under Worth a paste below.</p>
+<ol>${lifts.map((p) => `<li>${pasteCardLink(p)} · ${p.band.from}/5 ·
+  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}</li>`).join('')}</ol>` : '';
+  if (askedHtml && !q.length && !lifts.length) {
     return `<section class="panel"><h2>Profiles to paste today: ${askedList.length}</h2>${OPEN_ALL}${askedHtml}</section>`;
   }
-  if (!q.length) {
+  if (!q.length && !lifts.length) {
     return '<section class="panel"><h2>Profiles to paste</h2><p class="lead">None. Everyone rated 3+ '
       + `has a profile on file. The morning run adds new people; check back after it.</p><p>${MORE_TO_PASTE}</p></section>`;
   }
-  return `<section class="panel"><h2>Profiles to paste today: ${askedList.length + q.length}</h2>${OPEN_ALL}${askedHtml}
+  return `<section class="panel"><h2>Profiles to paste today: ${askedList.length + q.length + lifts.length}</h2>${OPEN_ALL}${askedHtml}
 <p class="lead">The strongest rated 3+ with no profile on file, one per firm. A pasted profile gets
 them judged again; drafting is yours, from their card. Those marked <i>settle the seat</i> were rated on a title alone, or on a
 seat the judge doubts owns the work: the profile decides whether they are the right person.</p>
 <ol>${q.map((p) => `<li>${pasteCardLink(p)} · ${p.rating}/5 ·
-  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${p.seat_unclear ? ' · <i>settle the seat</i>' : ''}</li>`).join('')}</ol></section>`;
+  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${p.seat_unclear ? ' · <i>settle the seat</i>' : ''}</li>`).join('')}</ol>${liftHtml}</section>`;
 }
 
 // THE FUNNEL PAGE was merged into Results on 2026-11-18 (the operator): its

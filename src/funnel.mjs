@@ -84,7 +84,12 @@ const STRUCTURAL = /too (big|large|small)|caps the|sells|vendor of|competitor|co
 // RATED 2 -> 3.5 DROPPED 2026-11-06, the operator's call: 9 of its first 27
 // pasted reached 3.5, then none of the next 19. With no band, nothing is
 // offered or recorded; past picks stay in paste_picks.
-export const PICK_BANDS = [];
+// RATED 2 -> 3.5 BACK ON 2026-12-01, the operator's call ("yes turn it on"),
+// once the hotkey made a paste a few seconds' work. It only fills the paste
+// list up to PASTE_TARGET after everyone rated 3+. `since` starts a fresh read:
+// only picks offered from then count. Read after 20 pasted: keep at 4+ lifted,
+// drop again at 2 or fewer.
+export const PICK_BANDS = [{ from: 2, goal: 3.5, since: '2026-12-01' }];
 
 export function worthPasting(db, { from, n = 10 } = {}) {
   const rows = db.prepare(`SELECT j.person_id, j.compelling, j.verdict, j.need, j.owner, j.value, j.timing_days,
@@ -131,9 +136,12 @@ export function worthPasting(db, { from, n = 10 } = {}) {
 
 /** Record picks the first time they are offered (the record pickResults reads). */
 export function recordPicks(db, picks, from) {
-  const ins = db.prepare(`INSERT OR IGNORE INTO paste_picks (person_id, band, picked_at) VALUES (?, ?, ?)`);
+  // A pick offered in an earlier trial and offered again joins the current one.
+  const since = PICK_BANDS.find((b) => b.from === from)?.since ?? '';
+  const ins = db.prepare(`INSERT INTO paste_picks (person_id, band, picked_at) VALUES (?, ?, ?)
+    ON CONFLICT(person_id, band) DO UPDATE SET picked_at = excluded.picked_at WHERE paste_picks.picked_at < ?`);
   const at = new Date().toISOString();
-  for (const p of picks) ins.run(p.person_id, from, at);
+  for (const p of picks) ins.run(p.person_id, from, at, since);
 }
 
 /**
@@ -141,7 +149,7 @@ export function recordPicks(db, picks, from) {
  * re-judge after the paste put at the goal or above.
  */
 export function pickResults(db) {
-  return PICK_BANDS.map(({ from, goal }) => {
+  return PICK_BANDS.map(({ from, goal, since = '' }) => {
     const rows = db.prepare(`SELECT k.person_id,
         (SELECT AVG(COALESCE(j.compelling, CASE j.verdict WHEN 'write' THEN 4 ELSE 1 END)) FROM judgments j
           WHERE j.person_id = k.person_id
@@ -149,7 +157,7 @@ export function pickResults(db) {
         (SELECT MAX(created_at) FROM judgments WHERE person_id = k.person_id) AS judged_at,
         (SELECT MIN(retrieved_at) FROM evidence e WHERE e.person_id = k.person_id
           AND e.kind = 'operator_profile' AND e.retrieved_at >= k.picked_at) AS pasted_at
-      FROM paste_picks k WHERE k.band = ?`).all(from);
+      FROM paste_picks k WHERE k.band = ? AND k.picked_at >= ?`).all(from, since);
     const judged = rows.filter((r) => r.pasted_at && r.judged_at >= r.pasted_at);
     return { from, goal, offered: rows.length, pasted: judged.length,
       lifted: judged.filter((r) => r.now_avg >= goal).length };
@@ -179,7 +187,16 @@ export function pickResults(db) {
 const titleOnly = (p) => !p.timing_what || /^(took the seat|no dated event)/i.test(p.timing_what);
 export const seatUnclear = (p) => titleOnly(p) || (p.owner != null && p.owner !== 'owns');
 
-export function pasteQueue(db, n = 5, { unclearOnly = false } = {}) {
+// ALL OF THEM AT ONCE (2026-12-01, the operator: "I would like to be able to use
+// the new shortcut to quickly paste 20 or so profiles each day"). With the hotkey
+// a paste takes seconds, and five at a time meant waiting on a rebuild for the
+// next five. The list now shows up to PASTE_LIST, which most days is everyone
+// rated 3+ without a profile (one per firm).
+export const PASTE_LIST = 25;
+// The day's paste list is filled to this with Worth a paste picks (PICK_BANDS)
+// when the 3+ list is shorter.
+export const PASTE_TARGET = 20;
+export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
   const firms = new Set();
   const out = [];
   // A name held off the ready list has no card to paste into (employer.mjs).
@@ -305,4 +322,25 @@ export function sourceYield(db, days = 30) {
     by.set(p.source, s);
   }
   return [...by.values()].sort((a, b) => b.strong - a.strong || b.found - a.found);
+}
+
+/**
+ * The Worth a paste picks that fill the day's paste list up to PASTE_TARGET:
+ * after everyone rated 3+ (pasteQueue) and anyone asked for, at firms not
+ * already on the list, and only those `ok` accepts (the Ready page: those with a
+ * card there, as a firm the gates refused has none). Empty when PICK_BANDS is.
+ */
+export function liftPicks(db, { exclude = new Set(), already = 0, ok = () => true } = {}) {
+  const q = pasteQueue(db).filter((p) => !exclude.has(p.person_id));
+  let room = PASTE_TARGET - already - q.length;
+  const firms = new Set(q.map((p) => p.org_id));
+  const out = [];
+  for (const band of PICK_BANDS) {
+    for (const p of worthPasting(db, { from: band.from, n: 200 })) {
+      if (room <= 0) break;
+      if (exclude.has(p.person_id) || firms.has(p.org_id) || !ok(p.person_id)) continue;
+      firms.add(p.org_id); out.push({ ...p, band }); room -= 1;
+    }
+  }
+  return out;
 }
