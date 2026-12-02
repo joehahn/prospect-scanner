@@ -66,7 +66,19 @@ const ENTITIES = {
   '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'",
   '&apos;': "'", '&nbsp;': ' ', '&mdash;': '—', '&ndash;': '–', '&rsquo;': '’',
   '&lsquo;': '‘', '&ldquo;': '“', '&rdquo;': '”', '&hellip;': '…',
+  '&szlig;': 'ß', '&aelig;': 'æ', '&oslash;': 'ø', '&eth;': 'ð', '&thorn;': 'þ',
 };
+// ACCENTED LETTERS (2026-12-02). A named letter entity ("K&auml;llstr&ouml;m")
+// fell to the blank above, and five speakers were stored with a space where a
+// letter was ("P l Ringholm"); a pasted profile then failed the name check.
+// A letter plus its mark composes to the one character the page meant.
+const MARKS = { grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', uml: '\u0308', ring: '\u030A', cedil: '\u0327', caron: '\u030C' };
+function entity(e) {
+  const known = ENTITIES[e.toLowerCase()];
+  if (known) return /^&[A-Z]/.test(e) && known.length === 1 ? known.toUpperCase() : known;
+  const m = /^&([a-z])(grave|acute|circ|tilde|uml|ring|cedil|caron);$/i.exec(e);
+  return m ? (m[1] + MARKS[m[2].toLowerCase()]).normalize('NFC') : ' ';
+}
 
 /** HTML to readable text. Crude on purpose — a team page is names and titles, not prose. */
 export function extractText(html) {
@@ -80,8 +92,9 @@ export function extractText(html) {
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article|br)\s*>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
-    .replace(/&[a-z]+;/gi, (e) => ENTITIES[e.toLowerCase()] ?? ' ')
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&[a-z]+;/gi, entity)
     .split('\n')
     .map((l) => l.replace(/[ \t ]+/g, ' ').trim())
     .filter(Boolean)

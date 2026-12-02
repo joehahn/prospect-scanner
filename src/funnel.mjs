@@ -96,6 +96,9 @@ const STRUCTURAL = /too (big|large|small)|caps the|sells|vendor of|competitor|co
 export const PICK_BANDS = [{ from: 2, goal: 3, since: '2026-12-01' }];
 
 export function worthPasting(db, { from, n = 10 } = {}) {
+  // A paste-hold (no profile to be found) takes them off this list too (2026-12-02).
+  const pasteHeld = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_holds'`).get()
+    ? `AND p.id NOT IN (SELECT person_id FROM paste_holds WHERE until > date('now'))` : '';
   const rows = db.prepare(`SELECT j.person_id, j.compelling, j.verdict, j.need, j.owner, j.value, j.timing_days,
         j.reason, j.need_why, j.value_why, j.target, p.name, p.title, p.org_id, o.name AS org_name, o.kind, o.headcount_est
       FROM judgments j JOIN people p ON p.id = j.person_id LEFT JOIN orgs o ON o.id = p.org_id
@@ -103,7 +106,8 @@ export function worthPasting(db, { from, n = 10 } = {}) {
         ON l.person_id = j.person_id AND l.b = j.batch
      WHERE ${WRITABLE}
        AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.person_id = p.id AND e.kind = 'operator_profile')
-       AND p.id NOT IN (SELECT person_id FROM hold WHERE release_after > date('now'))`).all();
+       AND p.id NOT IN (SELECT person_id FROM hold WHERE release_after > date('now'))
+       ${pasteHeld}`).all();
   const by = new Map();
   for (const r of rows) { if (!by.has(r.person_id)) by.set(r.person_id, []); by.get(r.person_id).push(r); }
   const out = [];
