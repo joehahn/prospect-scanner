@@ -159,7 +159,9 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
       height: 320,
     };
     scripts.push(`{ const days = ${J(ib.days)}, series = ${J(ib.series)}, marks = ${J(ib.marks)}, threes = ${J(ib.threes)};
-  const top = Math.max(1, ...days.map((_, i) => series.reduce((a, s) => a + s.counts[i], 0) + threes[i]), ${topGoal ?? 0});
+  // FIXED 0-50 (2026-12-01, the operator), so days compare at a glance; the
+  // strip under zero holds the run marks.
+  const top = 50;
   const kinds = {weekly:{sym:'triangle-up', color: dark ? '#8f8e88' : '#a3a29c', name:'weekly job'},
                  failed:{sym:'x', color:'#c0392b', name:'run failed'}, missed:{sym:'x', color:'#c0392b', name:'run never started'},
                  judge:{sym:'diamond', color: pal[0], name:'judge changed'}};
@@ -174,7 +176,7 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
   }
   ${topGoal ? `traces.push({ type:'scatter', mode:'lines', name:'goal', x:[days[0], days.at(-1)], y:[${topGoal}, ${topGoal}], line:{dash:'dot', width:1.5, color: dark ? '#c3c2b7' : '#52514e'}, hoverinfo:'skip' });` : ''}
   Plotly.newPlot('c-inbound', traces, layoutFor({ barmode:'stack', margin:{l:44, r:16, t:10, b:40}, legend:legendTop, bargap:0.15,
-    yaxis:{range:[-top * 0.15, top * 1.1], gridcolor:grid, title:{text:'people'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
+    yaxis:{range:[-top * 0.15, top], gridcolor:grid, title:{text:'people'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
   }
 
   // 2. Outreach by week.
