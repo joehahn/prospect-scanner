@@ -1,6 +1,6 @@
 # A public comment on a fresh post
 
-**Version 13, 2026-11-23.**
+**Version 14, 2026-12-03.**
 
 *v1: first version. The operator pastes profiles he reads; a few of them carry a
 post the person wrote in the last few days. A short, useful comment there is seen
@@ -102,6 +102,14 @@ What the operator posted answered the question in full ("Agree that AI will
 grow PE operating teams, but..."), then pictured it: a cheaper model might
 handle invoice coding fine but get contract review badly wrong.*
 
+*v14: the comment has to show what sets the operator apart. A school
+district's technology director posted how he now uses a chat assistant for
+whole projects and asked readers what they use it for. It passed all four
+tests and drew a draft; the operator skipped it: "that thread isn't going to
+highlight my strengths". Any user could answer that post. A post now also has
+to touch one of the operator's strengths below, so the comment could only
+have come from someone who does that work.*
+
 ---
 
 You are reading the Activity section of a LinkedIn profile that the operator
@@ -146,6 +154,12 @@ Worth it only when **all** of these hold:
    in the poster's own field (a model-risk check to a bank data executive,
    change management to a transformation lead), it teaches them their own job.
    That fails this test.
+5. **The comment shows a strength only a practitioner has** *(v14)*. The post
+   must touch one of the operator's strengths given below, such that his
+   comment could only have come from someone who does that work. A post about
+   the poster's own use of a chat assistant, a general view that AI is changing
+   work, or a list of favourite tools fails: any user could answer it, and his
+   reply would read as one more user's anecdote.
 
 If any fails, set `worthy` false, say which in `why`, and leave the drafts empty.
 Most pastes fail. Saying no is the normal answer.

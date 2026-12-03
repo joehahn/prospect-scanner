@@ -22,6 +22,8 @@
 //   npm run comment -- --email <id>
 //   npm run comment -- --more <id> [--url <article>] [--thread <f>]   redraft having read the
 //                      article the post links to and/or the comments he pasted from under it
+//   npm run comment -- --post <f> [--person <id>] [--url <post>]   one post he copied from his
+//                      feed; the poster is matched to their card by name
 
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -76,7 +78,9 @@ const UNIT_DAYS = { m: 1 / 1440, h: 1 / 24, d: 1, w: 7, mo: 30, yr: 365 };
 /** The Activity section of a pasted profile, or null when it has none. */
 export function activitySection(body) {
   const lines = String(body ?? '').split('\n');
-  const start = lines.findIndex((l) => l.trim() === 'Activity');
+  // LinkedIn prints the heading alone; a profile summarized by hand often writes
+  // it with the follower count ("Activity (1,200 followers)", "Activity: ...").
+  const start = lines.findIndex((l) => /^Activity\s*($|[:(·])/.test(l.trim()));
   if (start < 0) return null;
   const rest = lines.slice(start);
   const end = rest.findIndex((l, i) => i > 0
@@ -356,9 +360,79 @@ function record(db, args) {
   }
 }
 
+const fold = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * WHOSE POST IS IT (2026-12-03). A post copied from the feed opens with the
+ * poster's name, often twice and with a suffix ("Jane Doe MBA", "• 1st"). The
+ * card is the person whose name starts one of the first lines; when several
+ * people share it, the ones he has written to win; still more than one is a
+ * refusal that names them, so he can say which.
+ */
+export function matchPoster(text, people) {
+  const lines = String(text).split(/\r?\n/).map(fold).filter(Boolean).slice(0, 12);
+  const hits = people.filter((p) => {
+    const n = fold(p.name);
+    return n.length >= 4 && lines.some((l) => l === n || l.startsWith(`${n} `) || l.startsWith(`${n},`));
+  });
+  if (hits.length <= 1) return hits;
+  const longest = Math.max(...hits.map((p) => fold(p.name).length));
+  const best = hits.filter((p) => fold(p.name).length === longest);
+  const written = best.filter((p) => p.written);
+  return written.length ? written : best;
+}
+
+/**
+ * ONE POST FROM HIS FEED (2026-12-03, his call). The profile paste found one
+ * thread worth answering in 55 since 11-24: most prospects' own Activity is
+ * reposts and pep talks. The people he is connected to post in his feed, which
+ * he reads anyway, so he can copy one post and get the same check and drafts.
+ * Stored as its own evidence row (kind operator_post), never as a profile, so
+ * the judge and the paste lists see no change.
+ */
+async function postOne(db, args) {
+  const file = String(args.post);
+  const text = readFileSync(file, 'utf8').trim();
+  if (!text) throw new Error('the post is empty');
+  let person;
+  if (args.person && args.person !== true) {
+    person = db.prepare('SELECT * FROM people WHERE id = ?').get(String(args.person));
+    if (!person) throw new Error(`no person ${args.person}`);
+  } else {
+    const people = db.prepare(`SELECT p.*, EXISTS (SELECT 1 FROM outreach o WHERE o.person_id = p.id) AS written
+        FROM people p`).all();
+    const hits = matchPoster(text, people);
+    if (!hits.length) throw new Error('No card has the name this post opens with. Paste their profile first, or give --person.');
+    if (hits.length > 1) throw new Error(`More than one card has this name: ${hits.map((p) => p.id).join(', ')}. Give --person.`);
+    person = hits[0];
+  }
+  const now = new Date().toISOString();
+  const url = args.url && args.url !== true ? String(args.url).trim() : (person.profile_url || `operator-paste:post:${person.id}`);
+  // The Activity heading lets the same reader take it; the line under it dates
+  // an undated copy, since a post in his feed today is a post from this window.
+  const body = `Activity\n\nCopied by the operator from his feed on ${now.slice(0, 10)}; if the post shows no date, it is from the last few days.\n\n${text}`;
+  const ev = db.prepare(`INSERT INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance, body)
+      VALUES (?, ?, 'operator_post', ?, ?, ?, 'operator_supplied', ?)`)
+    .run(person.org_id, person.id, `A post by ${person.name}, copied by the operator from his feed ${now}`, url, now, body);
+  const cfg = await loadConfig();
+  const business = loadBusiness(cfg);
+  const ctx = {
+    model: cfg.models.draft ?? cfg.models.default,
+    prompt: promptBody(PROMPT_FILE),
+    brief: operatorBrief(cfg, business),
+    examples: voiceExamples(db),
+    neverClaim: cfg.operator?.never_claim ?? business.you?.never_claim,
+  };
+  const runId = startRun(db, 'comment', { model: ctx.model });
+  const r = await commentOne(db, runId, ctx, person, { id: ev.lastInsertRowid, retrieved_at: now, body });
+  finishRun(db, runId, { cost_usd: r.cost, n_in: 1, n_out: r.worthy ? 1 : 0 });
+  console.log(`${person.name}: ${r.worthy ? 'worth a comment' : 'not worth a comment'} -- ${String(r.worthy ? r.summary : r.why).slice(0, 200)}`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const db = openDb();
+  if (args.post) { await postOne(db, args); db.close(); return; }
   if (args.revise) { await revise(db, args); db.close(); return; }
   if (args.more) { await more(db, args); db.close(); return; }
   if (args.posted || args.skip || args.replied || args.email) { record(db, args); db.close(); return; }

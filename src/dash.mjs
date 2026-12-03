@@ -1771,8 +1771,17 @@ function commentsPanel(db) {
     SELECT c.*, p.name, g.name AS org_name
       FROM comments c JOIN people p ON p.id = c.person_id JOIN orgs g ON g.id = p.org_id
      WHERE c.posted_at IS NOT NULL ORDER BY c.posted_at DESC`).all();
-  if (!open.length && !posted.length) return '';
   const back = '<input type="hidden" name="back" value="">';
+  // A POST FROM HIS FEED (2026-12-03): the people he is connected to post where
+  // he reads anyway, so one copied post gets the same check and drafts.
+  const postForm = `<details class="raw"><summary>Paste a post from your feed</summary>
+<form method="post" action="${SERVER}/comment" class="nb notebox">${back}
+  <textarea name="post" rows="5" placeholder="Copy one post from your feed, from the poster's name to the end of the text, and paste it here."></textarea>
+  <input name="url" placeholder="The post's address, if you copied it (optional)">
+  <input name="person" placeholder="Their card id, only if asked (optional)">
+  <div class="nbrow"><button type="submit" name="do" value="post">Check this post</button>
+  <span class="nbnote">Finds their card by the name the post opens with, then checks it the same way as posts in pasted profiles. About half a minute.</span></div>
+</form></details>`;
   // THREE THINGS, READ WITHOUT OPENING THE POST (2026-10-21): what it says, the
   // comment, and why that comment. The rest is for finding the post or wanting
   // another angle, so it waits behind a click.
@@ -1840,9 +1849,10 @@ function commentsPanel(db) {
         ${c.led_to_email ? '<b>led to an email</b>' : '<button type="submit" name="do" value="email">Led to an email</button>'}
       </form></td></tr>`).join('\n');
   return `<section class="panel"><h2>Worth a comment</h2>
-<p class="lead">A post the person wrote in the last ${COMMENT_WINDOW_DAYS} days, found in a profile you pasted, prospects first: what it says,
+<p class="lead">A post the person wrote in the last ${COMMENT_WINDOW_DAYS} days, found in a profile you pasted or a post you pasted from your feed, prospects first: what it says,
 a short comment drafted from your experience, and why that comment. Find it from the search link, comment, then record what you posted. No pitch and
 no link: your headline beside the comment does that. A row leaves once the post is ${COMMENT_WINDOW_DAYS} days old.</p>
+${postForm}
 ${open.length ? `<table><thead><tr><th>Posted</th><th>Person</th><th>Post and drafts</th></tr></thead><tbody>
 ${items}
 </tbody></table>` : '<p class="dim">Nothing fresh in this week\'s pastes.</p>'}

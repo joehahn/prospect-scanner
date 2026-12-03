@@ -39,3 +39,26 @@ test('a yearless date after the paste is last year, and an explicit year is kept
 test('a year on its own is not a day of the month', () => {
   assert.deepEqual(postAges('Activity\nMay 2020 - Present\n', '2026-10-16T00:00:00Z', NOW), []);
 });
+
+test('a hand-summarized Activity heading with a follower count still opens the section', () => {
+  for (const head of ['Activity (1,200 followers)', 'Activity: 1,200 followers', 'Activity · 1,200 followers']) {
+    const body = `Jane Doe\nCOO at Example\n\n${head}\n\n2d: A post.\n\nExperience\nCOO\n`;
+    const s = activitySection(body);
+    assert.ok(s && s.includes('2d: A post.'), head);
+    assert.ok(hasFreshPost(body, NOW.toISOString(), NOW), head);
+  }
+  assert.equal(activitySection('Jane Doe\nActivity coordinator at Example\n'), null);
+});
+
+test('a feed post is matched to its card by the name it opens with', async () => {
+  const { matchPoster } = await import('../src/comment.mjs');
+  const people = [
+    { id: 'jane_doe', name: 'Jane Doe', written: 0 },
+    { id: 'jane_doe_2', name: 'Jane Doe', written: 1 },
+    { id: 'rene_roe', name: 'René Roe', written: 0 },
+    { id: 'jo', name: 'Jo', written: 1 },
+  ];
+  assert.deepEqual(matchPoster('Jane Doe MBA, PMP\n • 1st\nCOO at Example\n2d •\nA post.', people).map((p) => p.id), ['jane_doe_2']);
+  assert.deepEqual(matchPoster('Rene Roe\nCFO\n1w\nText', people).map((p) => p.id), ['rene_roe']);
+  assert.deepEqual(matchPoster('Someone Else\nJo is mentioned\nText', people), []);
+});

@@ -580,8 +580,22 @@ function commentInBackground(person) {
 
 // COMMENTED / SKIP / REPLIED / EMAIL, from the main page's comment list.
 async function commentAction(f) {
-  const id = String(f.id ?? '').trim();
   const act = String(f.do ?? '').trim();
+  if (act === 'post') {
+    // ONE POST FROM HIS FEED (2026-12-03): matched to a card by name, then the
+    // same check and drafts as a post found in a pasted profile.
+    const post = (f.post ?? '').trim();
+    if (!post) throw new Error('Nothing in the post box: copy the post from your feed and paste it.');
+    const file = join(tmp, `post-${Date.now()}.txt`);
+    writeFileSync(file, `${post}\n`);
+    const args = ['run', 'comment', '--silent', '--', '--post', file];
+    if ((f.url ?? '').trim()) args.push('--url', f.url.trim());
+    if ((f.person ?? '').trim()) args.push('--person', f.person.trim());
+    const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
+    await rebuild();
+    return out.trim();
+  }
+  const id = String(f.id ?? '').trim();
   if (!/^\d+$/.test(id)) throw new Error('no comment id');
   const args = ['run', 'comment', '--silent', '--'];
   if (act === 'revise') {
