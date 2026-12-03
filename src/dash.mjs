@@ -498,7 +498,17 @@ function collect(db, cfg, targeting) {
   // first scored 0.15 and never reached the page.
   const seatTargets = (loadBusiness(cfg, targeting).targets ?? [])
     .filter((t) => t.where?.kinds?.length && t.seats?.length);
-  const seatOk = (p) => seatTargets.some((t) => t.where.kinds.includes(p.org_kind) && inSeat(t, p.title))
+  // A JUDGED 3 OR BETTER GETS A CARD (2026-12-03, the operator: "do 1"). The
+  // title test is the formula's guess at who buys; the judge has read the
+  // person, often from a profile he chose to paste. Five 3s pasted that day (two
+  // PE partners, a manufacturing director, a supply-chain director, a VP of AI
+  // and Data) passed the judge and vanished here. His "would write" counts too.
+  const judgedThree = new Set(db.prepare(`SELECT j.person_id FROM judgments j
+      WHERE j.compelling >= 3 AND j.id = (SELECT MAX(id) FROM judgments x WHERE x.person_id = j.person_id)`)
+    .all().map((r) => r.person_id));
+  const seatOk = (p) => judgedThree.has(p.person_id)
+    || verdictsByPerson.get(p.person_id)?.verdict === 'write'
+    || seatTargets.some((t) => t.where.kinds.includes(p.org_kind) && inSeat(t, p.title))
     || (p.persona_authority
       ? p.persona_authority === 'buyer' || p.persona_authority === 'router'
       : (p.seat_authority ?? p.authority ?? 0) >= 0.5);
@@ -1432,6 +1442,15 @@ function acceptedRows(db) {
      GROUP BY p.id ORDER BY accepted_at DESC, p.name`).all(since, new Date().toISOString().slice(0, 10));
 }
 
+/** People with a worthy comment card still open: not posted, not skipped, post in the window. */
+function openCommentPeople(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'").get()) return new Set();
+  const since = new Date(Date.now() - ACCEPTED_WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
+  return new Set(db.prepare(`SELECT c.person_id FROM comments c WHERE c.worthy = 1 AND c.posted_at IS NULL
+      AND c.skipped_at IS NULL AND COALESCE(c.post_date, substr(c.created_at, 1, 10)) >= ?
+      AND c.id = (SELECT MAX(id) FROM comments x WHERE x.person_id = c.person_id)`).all(since).map((r) => r.person_id));
+}
+
 // WHEN TO WRITE (2026-11-23, his ask). His rule since 10-22, restated 11-11 and
 // 11-18: one to two days after the accept, on a weekday morning, never the same
 // day (an instant note is what automation tools send). The first weekday after
@@ -1457,6 +1476,7 @@ function acceptedPanel(db, d) {
      WHERE person_id = ? AND outreach_id IS NULL AND sent_recorded_at IS NULL
        AND channel <> 'linkedin_connect_note' AND created_at > ? ORDER BY id DESC LIMIT 1`);
   const carded = new Set((d.inFlight ?? []).map((p) => p.person_id));
+  const commentOpen = openCommentPeople(db);
   const items = rows.map((r) => {
     const sentOn = db.prepare(`SELECT MAX(sent_at) s FROM outreach WHERE person_id = ?`).get(r.person_id)?.s ?? '';
     const dr = draftOf.get(r.person_id, `${String(sentOn).slice(0, 10)}T23:59:59`);
@@ -1487,7 +1507,12 @@ function acceptedPanel(db, d) {
          <button type="submit" name="do" value="draft">Draft the message</button>
          <span class="dim">no draft yet</span></form>`;
     const on = writeOn(r.accepted_at);
-    const when = on <= todayIso ? `<b>now</b>${on < todayIso ? `<br><span class="dim">since ${dayName(on)} ${esc(on.slice(5))}</span>` : ''}`
+    // COMMENT FIRST (2026-12-03, his ask). A post of theirs open under Worth a
+    // comment is the better first touch: public, on their own question, and the
+    // note then picks up from the thread. Posting it holds the note two weekdays.
+    const when = commentOpen.has(r.person_id)
+      ? `<b>comment first</b><br><span class="dim">their post is open under Worth a comment; once you post, the note waits two weekdays</span>`
+      : on <= todayIso ? `<b>now</b>${on < todayIso ? `<br><span class="dim">since ${dayName(on)} ${esc(on.slice(5))}</span>` : ''}`
       : `<span class="dim">${dayName(on)} ${esc(on.slice(5))}</span>`;
     return `<tr><td><b>${esc(String(r.accepted_at).slice(0, 10))}</b></td><td>${when}</td>
       <td>${who}<br><span class="dim">${esc(r.title ?? '')}</span></td>
@@ -1803,8 +1828,12 @@ function commentsPanel(db) {
           </div>
         </form>`;
   };
+  // ACCEPTED, NOTE NOT YET SENT (2026-12-03, his ask): say so on the card, and
+  // that the comment goes first.
+  const waiting = new Map(acceptedRows(db).map((r) => [r.person_id, String(r.accepted_at).slice(0, 10)]));
   const items = open.map((c) => `<tr><td><b>${esc(c.post_date ?? '')}</b>${
-        c.rating != null ? `<br><span class="dim">prospect ${esc(String(c.rating))}/5</span>` : ''}</td>
+        c.rating != null ? `<br><span class="dim">prospect ${esc(String(c.rating))}/5</span>` : ''}${
+        waiting.has(c.person_id) ? `<br><b>accepted ${esc(waiting.get(c.person_id).slice(5))}</b><br><span class="dim">no note yet: comment first, then the note two weekdays after</span>` : ''}</td>
       <td>${esc(c.name)}<br><span class="dim">${esc(c.title ?? '')}</span><br>${esc(c.org_name)}<br>
         <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card and their profile, each in its own tab">their card</a><br>${
         searchLink(c.name, c.org_name, c.profile_url)}</td>
