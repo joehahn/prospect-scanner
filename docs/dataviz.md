@@ -56,8 +56,9 @@ reflects a general preference becomes a new rule at the bottom, with its date.
 
 - **D11. The title is a plain noun phrase** saying what is plotted: "Reply rate
   by channel", not a question and not a conclusion. It starts with the panel's
-  figure number, which is fixed to the panel, not to its place on the page, so
-  "Figure 3" means the same chart after the order changes.
+  figure number, which follows the panel's place on its tab: Figure 1 is the
+  top panel. When the order changes, the numbers change with it. (The operator,
+  2026-12-04; numbers were fixed to the panel before.)
 - **D12. The caption is two to four short sentences**: what is plotted, what
   the marks mean, and at most one number read off it. No method essays, no
   advice, no em-dashes.

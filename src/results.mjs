@@ -10,7 +10,7 @@
 // UNSEEN_RETIRE days is retired, and one click brings a retired one back. A
 // new panel stays on top for its first NEW_DAYS days so it gets a fair look.
 
-import { sends, rates, matureRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, SEGMENTS, CHANNELS, MATURE_DAYS, MIN_GROUP } from './outcomes.mjs';
+import { sends, rates, matureRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, MIN_GROUP } from './outcomes.mjs';
 
 export const NEW_DAYS = 14;
 export const UNSEEN_FOLD = 30;
@@ -48,6 +48,9 @@ export const BRIEFS = [
   ['regions', 'Which regions accept connection requests?', 'Whether to keep reaching into Europe and the Gulf.'],
   // Moved to the bottom 2026-11-24 (the operator: "in outbound mov fig 9 below 11").
   ['replies', 'Who answered, and how?', 'What the replies have in common.'],
+  // Added 2026-12-04 (the operator: "add grid to db"): what share of each
+  // rating holds, rises or falls once the profile is pasted.
+  ['pasteshift', 'How do ratings change once a profile is pasted?', 'Which ratings are worth the time to paste.'],
 ];
 
 // TWO TABS (2026-11-20, the operator: "split results into 2 tabs", after asking
@@ -55,7 +58,7 @@ export const BRIEFS = [
 // in decides where to look; what outreach gets back decides what to send and
 // to whom. One page of 15 panels mixed the two, with the first discovery panel
 // on top and the other four at the bottom. Each tab numbers its own figures.
-export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards']);
+export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift']);
 export const sideOf = (id) => (INBOUND.has(id) ? 'inbound' : 'outbound');
 
 export function seedBriefs(db) {
@@ -155,7 +158,7 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
     const per3 = (ib.threes.reduce((a, b) => a + b, 0) / ib.days.length).toFixed(1);
     panels.inbound = {
       title: 'New cards per day',
-      caption: `People rated 3 or more on the day they were judged, at the rating they got that day; a later re-judge does not move a past bar. Colored bars are the 4s and 5s, by where they were found; the pale band on top is the 3s. Over ${ib.days.length} days, ${per} a day rated 4 or 5 and ${per3} rated 3: ${(Number(per) + Number(per3)).toFixed(1)} a day rated 3 or more${topGoal ? `, against a goal of ${topGoal} (the dotted line, read against the whole stack)` : ''}. Gray triangles are the weekly searches and agenda loads; red marks are runs that failed or never started (${missed} here)${judges.length ? `; blue diamonds are changes to the judge (${judges.join(', ')}), after which ratings follow different rules` : ''}.`,
+      caption: `People rated 3 or more, at the rating they got the day they were judged. Colored bars are 4s and 5s by source; the pale band is 3s. ${(Number(per) + Number(per3)).toFixed(1)} a day over ${ib.days.length} days${topGoal ? ` (goal ${topGoal}, dotted)` : ''}. Triangles are searches and agenda loads, red marks failed runs${judges.length ? ', diamonds judge changes' : ''}.`,
       height: 320,
     };
     scripts.push(`{ const days = ${J(ib.days)}, series = ${J(ib.series)}, marks = ${J(ib.marks)}, threes = ${J(ib.threes)};
@@ -469,6 +472,38 @@ ${iy.map((g) => `<tr><td>${esc(g.segment == null ? 'Not labelled yet' : SEGMENTS
     };
   }
 
+  // 18. Rating before a paste against rating now: a grid, each row summing to
+  // 100%, shaded by its share, with the unchanged cell outlined.
+  {
+    const ps = pasteShift(db);
+    const R = [5, 4, 3, 2, 1]; const C = [1, 2, 3, 4, 5];
+    const cellOf = (b, a) => {
+      const k = ps.counts[b]?.[a] ?? 0; const n = ps.rows[b] ?? 0;
+      if (!k) return `<td class="num ps"${a === b ? ' data-diag' : ''}><span class="dim">·</span></td>`;
+      const f = k / n;
+      return `<td class="num ps"${a === b ? ' data-diag' : ''} style="background:color-mix(in srgb, var(--acc) ${Math.round(6 + 84 * f)}%, var(--card))${f > 0.8 ? ';color:#fff' : ''}"><b>${pct(f)}</b><div class="psn">${k}</div></td>`;
+    };
+    const share = (b, cmp) => { const n = ps.rows[b] ?? 0; const k = R.filter((a) => cmp(a, b)).reduce((x, a) => x + (ps.counts[b]?.[a] ?? 0), 0); return n ? pct(k / n) : ''; };
+    // Accepts per row (D4, D5): connection requests to these people old
+    // enough to answer, as a count, a rate and its 90% range.
+    const acc = (b) => {
+      const rq = reqs.filter((r) => ps.beforeOf.get(r.person_id) === b);
+      const k = rq.filter((r) => r.accepted).length;
+      if (!rq.length) return '<span class="dim">none sent</span>';
+      if (rq.length < MIN_GROUP) return `<span class="dim" title="${k} of ${rq.length} accepted">too few</span>`;
+      const [lo, hi] = wilson(k, rq.length);
+      return `<span title="${k} of ${rq.length} accepted; true rate likely ${pct(lo)} to ${pct(hi)}">${pct(k / rq.length)}</span>`;
+    };
+    const two = ps.rows[2] ?? 0; const twoUp = [3, 4, 5].reduce((x, a) => x + (ps.counts[2]?.[a] ?? 0), 0);
+    panels.pasteshift = {
+      title: 'Rating before a paste, and rating now',
+      caption: `Rows are ratings before the paste, columns are ratings now; the outlined cell is no change. ${ps.n} people. ${two ? `${twoUp} of ${two} 2s rose to 3 or more. ` : ''}Some moves are judge changes, not the paste.`,
+      table: `<style>.ps{min-width:3.6rem;text-align:center}.ps[data-diag]{outline:2px solid var(--text);outline-offset:-2px}.psn{font-size:11.5px;opacity:.8}</style>
+<table><thead><tr><th>before paste</th><th class="num">cards</th>${C.map((a) => `<th class="num" style="text-align:center">now ${a}</th>`).join('')}<th class="num">up</th><th class="num">same</th><th class="num">down</th><th class="num">requests accepted</th></tr></thead><tbody>
+${R.filter((b) => ps.rows[b]).map((b) => `<tr><td><b>rated ${b}</b></td><td class="num"><b>${ps.rows[b]}</b></td>${C.map((a) => cellOf(b, a)).join('')}<td class="num">${share(b, (a, x) => a > x)}</td><td class="num">${share(b, (a, x) => a === x)}</td><td class="num">${share(b, (a, x) => a < x)}</td><td class="num">${acc(b)}</td></tr>`).join('')}</tbody></table>`,
+    };
+  }
+
   const section = (b) => {
     const p = panels[b.id];
     if (!p) return '';
@@ -479,7 +514,10 @@ ${iy.map((g) => `<tr><td>${esc(g.segment == null ? 'Not labelled yet' : SEGMENTS
     // figures"): 1 to 5 on Inbound, 1 to 10 on Outbound, in BRIEFS order within
     // each tab. A new panel is appended to BRIEFS, so it takes the next number
     // on its own tab and moves none of the others.
-    const n = BRIEFS.filter(([id]) => !side || sideOf(id) === sideOf(b.id)).findIndex(([id]) => id === b.id) + 1;
+    // NUMBERED IN PAGE ORDER (2026-12-04, the operator: "renumber figures in
+    // discovery.html"): Figure 1 is the top panel on its tab, whatever order
+    // views put them in, so a number can change when the order does.
+    const n = placed.filter((x) => panels[x.id]).findIndex((x) => x.id === b.id) + 1;
     return `<section class="panel chart" data-brief="${esc(b.id)}" title="${esc(b.question)}">
 <h2>${n ? `Figure ${n}. ` : ''}${esc(p.title)}</h2>
 ${p.table ?? `<div id="c-${esc(b.id)}" style="height:${p.height}px"></div>`}

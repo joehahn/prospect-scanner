@@ -217,8 +217,10 @@ function statTitle(st, outcomes = true) {
 // (inbox.mjs); they still work, since a filter changes nothing but the view.
 const PAGE_GROUPS = [
   ['work', ['index', 'ready', 'topaste', 'events', 'outreach']],
-  ['how it is going', ['discovery', 'results', 'scoreboard']],
-  ['setup', ['spend', 'gates', 'inputs', 'searches']],
+  ['how it is going', ['discovery', 'results']],
+  // Scoreboard moved to setup 2026-12-04 (the operator: "i never look at it"):
+  // it is the judge-vs-formula record for the portfolio, not a daily read.
+  ['setup', ['spend', 'scoreboard', 'gates', 'inputs', 'searches']],
 ];
 const HIS_PAGES = new Set(['events', 'outreach', 'discovery', 'results', 'scoreboard', 'searches', 'spend', 'gates', 'inputs']);
 // Set by the build: connection-request accepts per target, and accepts due a note.

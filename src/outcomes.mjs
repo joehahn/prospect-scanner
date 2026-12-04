@@ -464,3 +464,28 @@ export function routeYield(db, days = 60) {
   }
   return [...by.values()].sort((a, b) => b.accepted - a.accepted || b.replied - a.replied || b.strong - a.strong || b.found - a.found);
 }
+
+/**
+ * Ratings before and after a pasted profile: for each person with a paste,
+ * the judge's latest rating before their first paste and their latest rating
+ * now. Returns counts[before][after] for ratings 1 to 5, and the row totals.
+ * People judged only after their paste, or never re-judged, are left out.
+ */
+export function pasteShift(db) {
+  const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'judgments'`).get();
+  if (!has) return { counts: {}, rows: {}, n: 0, beforeOf: new Map() };
+  const pairs = db.prepare(`
+    WITH paste AS (SELECT person_id, MIN(retrieved_at) t FROM evidence
+                    WHERE kind = 'operator_profile' AND person_id IS NOT NULL GROUP BY person_id)
+    SELECT p.person_id,
+      (SELECT compelling FROM judgments j WHERE j.person_id = p.person_id AND j.created_at < p.t ORDER BY j.id DESC LIMIT 1) AS before,
+      (SELECT compelling FROM judgments j WHERE j.person_id = p.person_id AND j.created_at >= p.t ORDER BY j.id DESC LIMIT 1) AS after
+    FROM paste p`).all().filter((r) => r.before != null && r.after != null);
+  const counts = {}; const rows = {}; const beforeOf = new Map();
+  for (const { person_id, before, after } of pairs) {
+    const b = Math.min(5, Math.max(1, Math.round(before))); const a = Math.min(5, Math.max(1, Math.round(after)));
+    beforeOf.set(person_id, b);
+    counts[b] ??= {}; counts[b][a] = (counts[b][a] ?? 0) + 1; rows[b] = (rows[b] ?? 0) + 1;
+  }
+  return { counts, rows, n: pairs.length, beforeOf };
+}
