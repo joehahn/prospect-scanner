@@ -423,8 +423,8 @@ ${cfg.firm.name}, ${[cfg.firm.location?.town, cfg.firm.location?.county, cfg.fir
 Strengths: ${(cfg.operator?.strengths ?? []).join('; ')}
 WHO HE IS TODAY (say the credentials in the past tense where these require it):
 ${(cfg.operator?.standing ?? []).map((x) => `  - ${x}`).join('\n') || '  - not stated'}
-Credentials, things he has DONE: ${(cfg.operator?.credentials ?? []).map(credentialText).join('; ')}
-
+Credentials, things he has DONE: ${(cfg.operator?.credentials ?? []).filter((c) => !c?.segments).map(credentialText).join('; ')}
+${matchedCredentials(cfg, org).length ? `HIS WORK IN THIS READER'S INDUSTRY (lead with it in place of the generic credential; anonymized, never name the client): ${matchedCredentials(cfg, org).join('; ')}\n` : ''}
 ## CHANNEL RULES (the operator wrote these; they bind you)
 ${(seed.channel_rules ?? []).map((r) => `- ${r}`).join('\n')}
 `;
@@ -447,6 +447,19 @@ const CHANNEL_ALIAS = {
 const DRAFT_CHANNELS = ['linkedin_inmail', 'linkedin_message', 'linkedin_connect_note', 'email'];
 
 // Is this offer sold to that buyer? Its own buyer, or one it declares also_under.
+// WORK IN THE READER'S OWN INDUSTRY (2026-12-04, the operator: "should
+// solution be revised to tailor notes when i have experience in their vertical
+// or goal?", then "yes"; POSITIONING.md amended the same day). A credential
+// with `segments:` is past client work, anonymized, shown to the drafter only
+// when the reader's firm is in one of those industries, and then ahead of the
+// generic one. A note to a steel CEO went out with the generic credential while a
+// steel-furnace project sat unused.
+function matchedCredentials(cfg, org) {
+  return (cfg.operator?.credentials ?? [])
+    .filter((c) => c?.segments && org?.segment && c.segments.includes(org.segment))
+    .map((c) => c.fact);
+}
+
 function underBuyer(pkg, buyerId) {
   return Boolean(pkg && buyerId && (pkg.buyer === buyerId || (pkg.also_under ?? []).includes(buyerId)));
 }
@@ -512,7 +525,7 @@ async function main() {
   // blocker since September, but the card's Draft button passes --force, which
   // skips every blocker, so the outside review found two cold emails to one PE
   // firm on the same day and a bank's second person three days after the first.
-  // Not skipped by --force; --firm-ok (a box on the card) says he means it.
+  // --firm-ok silences the warning below.
   // A revise of an existing draft is not a new approach and is not stopped.
   // Nor is the message after an accept (2026-11-23): two colleagues at one
   // energy firm had each accepted, and the second's follow-up was refused as
@@ -523,11 +536,15 @@ async function main() {
     const last = db.prepare(`SELECT o.sent_at, p.name FROM outreach o JOIN people p ON p.id = o.person_id
         WHERE o.org_id = ? AND o.person_id <> ? AND o.sent_at > date('now', ?)
         ORDER BY o.sent_at DESC LIMIT 1`).get(person.org_id, person.id, `-${coolDays} days`);
+    // A WARNING, NOT A REFUSAL (2026-12-04, the operator, refused on a CEO
+    // whose co-founder had a note the day before: "should solution be
+    // revised?"). He has judged the person; the risk is two notes that read
+    // alike, and the drafter already sees the colleague's note in PRIOR
+    // CONTACT and is told not to repeat it. So the note is written and the
+    // card says who was written to and when.
     if (last) {
-      db.close();
-      throw new Error(`${last.name} at ${org?.name ?? 'this firm'} was written to on ${String(last.sent_at).slice(0, 10)}. `
-        + `A second person there within ${coolDays} days reads as spray. Nothing drafted. `
-        + 'Wait, or tick "colleague written to recently, write anyway" on the card (--firm-ok).');
+      console.log(`NOTE: ${last.name} at ${org?.name ?? 'this firm'} was written to on ${String(last.sent_at).slice(0, 10)}. `
+        + 'This note was drafted to stand on its own; check it does not echo theirs.');
     }
   }
 
@@ -968,7 +985,17 @@ async function main() {
             'SUBJECT rules apply to it exactly as they did the first time. ' +
             'Rewrite it. Change what he asked about and leave the rest alone — an instruction ') +
         'about length is not licence to drop the evidence, and an instruction about one ' +
-        'paragraph is not licence to rewrite the opening. Today is ' + today + '.' + capNote }]
+        'paragraph is not licence to rewrite the opening. ' +
+        // HIS WORDS ABOUT HIMSELF ARE FIRST-HAND (2026-12-04). He asked a note to
+        // say he has expertise in using AI to create value and measure
+        // outcomes; that phrase is not in his credentials, so the drafter
+        // nodded at it ("worked that way for 12 years") and said nothing. The
+        // operator: "the drafter ignored my revision request".
+        'What he says about himself in this request is first-hand: say it in the note, ' +
+        'in plain words, unless NEVER CLAIM forbids it. If you cannot do all he asked ' +
+        '(the length limit, NEVER CLAIM), do as much as fits and say in one line of NOTES ' +
+        'what you left out and why; never a quieter version of the change without saying so. ' +
+        'Today is ' + today + '.' + capNote }]
       : `${dossier}\n\nDraft the ${channel} note. Today is ${today}.${capNote}` }],
   });
 

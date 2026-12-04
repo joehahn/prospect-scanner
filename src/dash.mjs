@@ -3116,7 +3116,6 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
           sel('linkedin_connect_note', 'Connection request note')}${sel('linkedin_message', 'Message to a 1st-degree connection')}</select>
         <button type="submit" name="do" value="draft">${draft ? 'Draft again' : 'Draft'}</button>
         <input name="subject" placeholder="subject" value="${subject}">
-        <label class="nbnote"><input type="checkbox" name="firm_ok" value="1"> colleague written to recently, write anyway</label>
       </div>
       <p class="nbto"${ch === 'email' ? '' : ' hidden'}>To: ${to}</p>
       ${declined ? '' : gradeLine(draft).html}${declined ? '' : retiredLine(draft)}

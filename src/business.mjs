@@ -11,7 +11,9 @@
 //   you         strengths, proof_points, standing, credentials, never_claim,
 //               identifying_terms
 //               credentials: each a string, or { fact, use_when } for one that fits
-//               some readers and is not a default line (credentialText renders it)
+//               some readers and is not a default line (credentialText renders it),
+//               or { fact, segments: [industry ids] } for past client work shown
+//               only to readers in those industries (draft.mjs matchedCredentials)
 //   offers      [{ name, label?, url?, price, unit, for, pitch, replaces?, status? }]   (replaces: old offer ids, a bridge;
 //               status: retired keeps an offer's past sends counted under it while
 //               nothing pitches it or shows it to the judge;

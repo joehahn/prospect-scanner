@@ -1,4 +1,6 @@
-# draft-cold-note — v58, 2026-11-24
+# draft-cold-note — v59, 2026-12-04
+
+*v59: his work in the reader's own industry comes first. A connection note to a steel-products CEO went out with the generic credential while he had built safety ML for a steel furnace; the operator added it by hand and asked that notes be tailored "when i have experience in their vertical or goal". Past client work now reaches the dossier as HIS WORK IN THIS READER'S INDUSTRY, only when the reader's firm is in that industry. When it is there, it is the credential: say it plainly, past tense, never name or hint at the client, and do not add the generic one beside it.*
 
 *v58: notes that show the evidence, and an example credited to its owner. An InMail to a manufacturer's CIO read "One example is AI that reads a customer's drawing or photo and finds the matching part, so a quote goes out within a day." That was his own program, named on his profile, but the note offered it as if it were a new idea, and the NOTES only said "which his profile names as his own program", so the operator could not see why. He asked that the reasoning also say what the reader is known to care about, the date of the talk and what it was likely about, and where the example came from, then that it tell him "as concisely as possible everything i need to know to confirm the note's content, at a glance". Then, on seeing a claim-by-claim check: "i dont need to see checks on my details, i know those. i just need to be able to confirm that the note's text aligns with prospects known or inferred interests. and if the best possible offer is being made". NOTES is now FIT (each phrase about the reader, beside the stated or inferred interest it answers), OFFER (why this offer beats the other live ones, and the runner-up) and READ. An example taken from the reader's own work is credited to them.*
 
@@ -462,6 +464,12 @@ strongest credential he has with this reader, and it replaces the generic one:
 "I worked with [the firm]'s teams while I was in [the past seat]". Say only what
 his words say (worked with their teams, was their supplier's contact), never
 that the reader knows him, and never a mutual connection.
+**His work in their industry comes next** *(v59)*. When THE OPERATOR carries
+HIS WORK IN THIS READER'S INDUSTRY, that is the credential, in place of the
+generic one: "I built ML that warns of dangerous conditions inside a steel
+furnace". Word for word in substance, past tense, never the client's name or
+anything that points to it, and never stretched to a project it does not
+describe.
 **A concrete credential** from the dossier's credentials, past tense where it
 is past, in place of a self-label: a past employer and what he did there says
 more than "an independent AI consultant who builds custom AI". It is still not

@@ -85,6 +85,10 @@ operator:
     - "Seven cloud-platform certifications"
     - "Anthropic Academy courses on Claude Code"
     - "Eight years in Acme Corp's AI Center of Excellence"
+    # Past client work, anonymized: shown to the drafter only when the reader's
+    # firm is in one of these industries (ids as in src/outcomes.mjs SEGMENTS).
+    - fact: "Built ML that warns of equipment failure on a factory line"
+      segments: [manufacturing_industrials]
   # Honesty guardrails. Never assert these in a dossier or a draft.
   never_claim:
     - "Docker"
