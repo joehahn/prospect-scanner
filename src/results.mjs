@@ -51,6 +51,10 @@ export const BRIEFS = [
   // Added 2026-12-04 (the operator: "add grid to db"): what share of each
   // rating holds, rises or falls once the profile is pasted.
   ['pasteshift', 'How do ratings change once a profile is pasted?', 'Which ratings are worth the time to paste.'],
+  // Added 2026-12-04 (the operator: "should db include scatterplot of accepts
+  // vs cards?" ... "yes"): one chart for what took Figure 5 read against the
+  // accepts-by-target chart.
+  ['targetfit', 'Which targets get few cards but accept well, or many cards but accept poorly?', 'Which targets to widen or trim.'],
 ];
 
 // TWO TABS (2026-11-20, the operator: "split results into 2 tabs", after asking
@@ -58,8 +62,12 @@ export const BRIEFS = [
 // in decides where to look; what outreach gets back decides what to send and
 // to whom. One page of 15 panels mixed the two, with the first discovery panel
 // on top and the other four at the bottom. Each tab numbers its own figures.
-export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift']);
+export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift', 'targetfit']);
 export const sideOf = (id) => (INBOUND.has(id) ? 'inbound' : 'outbound');
+// On both tabs (2026-12-05, the operator: "show in both"): cards against
+// accepts decides discovery, and sits with the other accept charts too. Its
+// home tab, for a revived panel's redirect, is still the one sideOf names.
+export const BOTH = new Set(['targetfit']);
 
 export function seedBriefs(db) {
   const now = new Date().toISOString();
@@ -137,7 +145,7 @@ const byRate = (gs) => [...gs].sort((a, b) => b.rate - a.rate || b.n - a.n);
 /** {html, script} for the page. `offerLabel(id)` names an offer from config. */
 export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) => name, targetKind = () => null, regionOf = null, regionLabel = (k) => k ?? 'No location on file', topGoal = null, sendGoal = null, server = '', side = null } = {}) {
   seedBriefs(db);
-  const onSide = (id) => !side || sideOf(id) === side;
+  const onSide = (id) => !side || sideOf(id) === side || BOTH.has(id);
   const placed = placeBriefs(db).filter((b) => onSide(b.id));
   const rows = sends(db);
   const reqs = matureRequests(rows);
@@ -395,6 +403,46 @@ ${src.map((r) => `<tr><td>${esc(r.route)}</td><td class="num">${r.found}</td><td
       height: 60 + 34 * tg.length,
     };
     scripts.push(`rateDots('c-targets', ${J(tg)}, ${overall}, 'accepted');`);
+
+    // Cards against accepts, one dot per target (2026-12-04). Every target with
+    // a request (the operator: "go ahead and add targets under 15"); one with
+    // under MIN_GROUP requests is a hollow dot, its rate noise (D5). Cards on a
+    // log axis (the operator: "try log horizontal axis"), so a target with none
+    // cannot be drawn and is named in the caption. Top left (few cards, good
+    // accepts) is where to widen; bottom right (many cards, poor accepts) is overfed.
+    const cardsOf = new Map(tc.map((g) => [g.target, g.top + g.threes]));
+    const all = rates(reqs, (r) => tOf.get(r.person_id)?.target ?? null, (r) => r.accepted, { min: 1, label: (k) => targetLabel(k) })
+      .filter((g) => g.key != null && g.label !== 'Other')
+      .map((g) => ({ label: g.label, k: g.k, n: g.n, rate: g.rate, range: g.range, cards: cardsOf.get(g.key) ?? 0, color: sit(g.key) ? 1 : 0, thin: g.n < MIN_GROUP }));
+    const fit = all.filter((g) => g.cards > 0);
+    const noCards = all.filter((g) => g.cards === 0).map((g) => g.label);
+    if (fit.length >= 2) {
+      panels.targetfit = {
+        title: `Cards against accepts, by target`,
+        caption: `Each dot is a target: new cards in the last ${CARD_DAYS} days across on a log scale, connection requests accepted up, with a bar for where the true rate likely lies. Blue is a buyer target, orange a situation target; hollow dots have under ${MIN_GROUP} requests, so their rate is a guess. The dashed line is all requests, ${overall == null ? 'none yet' : pct(overall)}. Top left accepts well on few cards, so widen; bottom right is many cards accepting poorly.${noCards.length ? ` No new cards, so not drawn: ${noCards.join(', ')}.` : ''}`,
+        height: 420,
+      };
+      scripts.push(`{ const f = ${J(fit)};
+  const lmax = Math.log10(Math.max(...f.map((g) => g.cards)));
+  const xmax = 10 ** (lmax + 0.15);
+  Plotly.newPlot('c-targetfit', [{ type:'scatter', mode:'markers+text', x: f.map((g) => g.cards), y: f.map((g) => g.rate),
+    // A long label breaks onto two lines at the space nearest its middle (the operator: "add CR to narrow dot label").
+    text: f.map((g) => { const t = g.label; if (t.length <= 28) return t;
+      const sp = [...t.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0];
+      return sp == null ? t : t.slice(0, sp) + '<br>' + t.slice(sp + 1); }),
+    // Labels right of the dot; left past the middle, and above a dot whose label would run into a neighbor's.
+    textposition: f.map((g) => Math.log10(g.cards) > lmax * 0.7 ? 'middle left'
+      : f.some((h) => h !== g && h.cards > g.cards && Math.log10(h.cards / g.cards) < lmax * 0.3 && Math.abs(h.rate - g.rate) < 0.03) ? 'bottom center' : 'middle right'), textfont:{size:11.5, color: dark ? '#c3c2b7' : '#52514e'}, cliponaxis:false,
+    customdata: f.map((g) => [g.k, g.n]),
+    marker:{size:11, color: f.map((g) => g.thin ? 'rgba(0,0,0,0)' : pal[g.color]), line:{width:2, color: f.map((g) => pal[g.color])}},
+    error_y:{type:'data', symmetric:false, array: f.map((g) => g.range[1] - g.rate), arrayminus: f.map((g) => g.rate - g.range[0]),
+      color: dark ? '#8f8e88' : '#a3a29c', thickness:1.5, width:0},
+    hovertemplate:'%{text}<br>%{x} cards<br>%{y:.0%} accepted (%{customdata[0]} of %{customdata[1]})<extra></extra>' }],
+    layoutFor({ margin:{l:10, r:24, t:10, b:44}, showlegend:false,
+      xaxis:{type:'log', range:[Math.log10(Math.min(...f.map((g) => g.cards)) * 0.8), Math.log10(xmax)], tickvals:[1,2,5,10,20,50,100,200,500], ticktext:['1','2','5','10','20','50','100','200','500'], gridcolor:grid, title:{text:'new cards, last ${CARD_DAYS} days'}, zeroline:false},
+      yaxis:{tickformat:'.0%', rangemode:'tozero', gridcolor:grid, title:{text:'accepted'}, automargin:true},
+      shapes: ${overall == null ? '[]' : `[{type:'line', y0:${overall}, y1:${overall}, xref:'paper', x0:0, x1:1, line:{dash:'dash', width:1.5, color: dark ? '#c3c2b7' : '#52514e'}}]`} }), cfgP); }`);
+    }
 
     // 15. Inbound Figure 2 over time (the operator, 2026-11-20). A table, not lines:
     // ten targets is more series than the palette has colors, and a week's

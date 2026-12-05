@@ -2171,8 +2171,12 @@ ${balanceForm}</section>`;
   const decided = (c) => { const v = vmap.get(c.p.person_id);
     return v && String(v.created_at) >= String(c.pick.created_at) ? v : null; };
   const hash = (x) => [...String(x)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
-  const facts = (pick) => `${pick.timing_days == null ? 'no dated event'
-    : esc(timingText(pick.timing_days, pick.timing_what))} · ${esc(pick.reach ?? '')}`;
+  // THE CHANNEL BY HIS RULES (2026-12-05, the operator: "ok" to showing it).
+  // The judge's own reach text ("InMail, rarely on LinkedIn") is what the
+  // judge was shown, and stays its input; the card shows the first pick of
+  // reachOptions, which follows the channel rules.
+  const facts = (pick, p) => `${pick.timing_days == null ? 'no dated event'
+    : esc(timingText(pick.timing_days, pick.timing_what))} · ${esc(sendChannel(p, d))}`;
   // THE FACTS STAY; ONLY THE CALLS ARE HIDDEN. The first version hid everything
   // but the name, and the operator could not judge. What a card withholds is
   // anyone's verdict -- the judge's, the read's, the ranker's -- never evidence.
@@ -2242,7 +2246,7 @@ ${balanceForm}</section>`;
       /^https?:/.test(x.source_url ?? '') ? ` · <a href="${esc(x.source_url)}" target="_blank" rel="noopener">the profile</a>` : ''}</p>` : ''; };
   const blindCard = ({ p, pick }) => `<article class="card" id="r-${esc(p.person_id)}">
   <header><h3>${esc(p.name)} <span class="title">${esc(p.title ?? '')}</span></h3></header>
-  <p class="meta">${esc(p.org_name ?? '')} · ${facts(pick)}</p>
+  <p class="meta">${esc(p.org_name ?? '')} · ${facts(pick, p)}</p>
   ${whatTheyDo(p)}
   ${pastedLine(p)}
   ${blindFacts(p)}
@@ -2309,7 +2313,7 @@ ${balanceForm}</section>`;
   <p><b>${cited(pick.reason)}</b></p>
   <p class="meta">Need <b>${esc(pick.need)}</b> · Owner <b>${esc(pick.owner)}</b>${
       pick.better_recipient ? ` (→ ${esc(pick.better_recipient)})` : ''} · Value <b>${esc(pick.value)}</b> ·
-    ${facts(pick)}</p>
+    ${facts(pick, p)}</p>
   <details><summary>Why, in full</summary><ul>
     <li>Need: ${cited(pick.need_why)}</li><li>Owner: ${cited(pick.owner_why)}</li>
     <li>Value: ${cited(pick.value_why)}</li>${pick.against_example
@@ -2434,7 +2438,7 @@ ${picked.filter((b) => b.cs.length).map((b) => { const r = record.get(b.from);
     return `<h3>Rated ${b.from}, likely to reach ${b.goal} or more: ${b.cs.length}</h3>
 <p class="lead dim">So far: ${r.pasted ? `${r.lifted} of ${r.pasted} pasted reached ${b.goal}` : 'none pasted yet'}.</p>
 ${b.cs.map((c) => (BLIND && !decided(c) ? blindCard(c) : openCard(c))).join('')}`; }).join('')}</section>` : '';
-  return intro + writePanel(db, cardOf, (c) => { const m = decided(c); return !!m && m.verdict !== 'write'; })
+  return intro + writePanel(db, cardOf, (c) => { const m = decided(c); return !!m && m.verdict !== 'write'; }, d)
     + pastePanel(db, hasCard) + askedPanel + pickPanel
     + `<section class="panel"><h2>${open.length} to decide${BLIND ? ', blind' : ', best first'}</h2>
 <p class="lead">${BLIND ? 'The judge has rated these 1 to 5; its rating stays hidden until you click, and the order here is neutral, so your answer is yours.'
@@ -2771,9 +2775,15 @@ const pasteCardLink = (p) => `<a class="cardlink" href="?card=r-${esc(p.person_i
 // against, one per firm, in the judge's order. No model and no new judgement:
 // it is the top of Ready narrowed to people he has just pasted, refreshed with
 // every rebuild. Drafting stays his click.
-const WRITE_LIST = 15;
+// TEN, WITH THE CHANNEL (2026-12-05, the operator: "should ready page be more
+// dynamic and propose top 10 outbound"). Ten is a day's sends. Someone with no
+// LinkedIn profile but an address, worked on in the same window (an article
+// stored, say), joins too: a profile paste was the only way on, so an
+// email-only card never appeared. Anyone already written to is left off. Each
+// row says the channel the rules pick. The order is still the judge's.
+const WRITE_LIST = 10;
 const WRITE_PASTED_DAYS = 7;
-function writePanel(db, cardOf, decidedAgainst = () => false) {
+function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'write_queue'`).get()) return '';
   const mine = db.prepare(`SELECT q.person_id FROM write_queue q
       WHERE NOT EXISTS (SELECT 1 FROM outreach x WHERE x.person_id = q.person_id AND x.sent_at >= substr(q.queued_at, 1, 10))
@@ -2782,10 +2792,15 @@ function writePanel(db, cardOf, decidedAgainst = () => false) {
   const since = new Date(Date.now() - WRITE_PASTED_DAYS * 864e5).toISOString();
   const pasted = new Set(db.prepare(`SELECT DISTINCT person_id FROM evidence
       WHERE kind = 'operator_profile' AND retrieved_at >= ?`).pluck().all(since));
+  const worked = new Set(db.prepare(`SELECT DISTINCT person_id FROM evidence
+      WHERE person_id IS NOT NULL AND retrieved_at >= ?`).pluck().all(since));
+  const written = new Set(db.prepare('SELECT DISTINCT person_id FROM outreach WHERE person_id IS NOT NULL').pluck().all());
+  const emailOnly = (p) => !isProfile(p.profile_url) && Boolean(p.email || p.email_guess);
   const firms = new Set(mine.map((id) => cardOf.get(id).p.org_id));
   const auto = [];
-  const pool = [...cardOf.values()].filter((c) => c.rating >= 3 && pasted.has(c.p.person_id)
-      && !mine.includes(c.p.person_id) && !decidedAgainst(c))
+  const pool = [...cardOf.values()].filter((c) => c.rating >= 3
+      && (pasted.has(c.p.person_id) || (emailOnly(c.p) && worked.has(c.p.person_id)))
+      && !written.has(c.p.person_id) && !mine.includes(c.p.person_id) && !decidedAgainst(c))
     .sort((a, b) => b.rating - a.rating || Number(b.pick.value) - Number(a.pick.value)
       || (a.pick.timing_days ?? 9e9) - (b.pick.timing_days ?? 9e9));
   for (const c of pool) {
@@ -2797,11 +2812,12 @@ function writePanel(db, cardOf, decidedAgainst = () => false) {
   if (!rows.length) return '';
   const item = (id, picked) => { const c = cardOf.get(id);
     return `<li>${pasteCardLink(c.p)} · ${c.rating}/5 · ${esc(c.p.title ?? '')}, ${esc(c.p.org_name ?? '')}${
-      c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''}${picked ? ' · <i>your pick</i>' : ''}</li>`; };
+      c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''} · <b>${esc(sendChannel(c.p, d))}</b>${picked ? ' · <i>your pick</i>' : ''}</li>`; };
   return `<section class="panel"><h2>To write today: ${rows.length}</h2>
 <div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list and their profiles, each in its own tab">Open next 5 cards &amp; profiles</button></div>
-<p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days,
-one per firm, in the judge's order. Each card opens with its note box ready: click Draft. A name leaves once its send is recorded,
+<p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days
+(or, with no LinkedIn profile, who has an address and was worked on then), not yet written to, one per firm, in the judge's order,
+with the channel your rules pick. Each card opens with its note box ready: click Draft. A name leaves once its send is recorded,
 or once you mark it Wouldn't.</p>
 <ol>${mine.map((id) => item(id, true)).join('')}${auto.map((id) => item(id, false)).join('')}</ol></section>`;
 }
@@ -3191,12 +3207,18 @@ function reachOptions(p, d = null) {
   const fresh = (j?.pick?.timing_days ?? 9e9) <= 14;
   const reqSent = d?.connectSentAt?.(p.person_id);
   const reqStale = Boolean(reqSent) && deg !== '1' && Date.now() - Date.parse(reqSent) >= 14 * 86_400_000;
-  if (deg !== '1' && li && !quiet && !tried.has('linkedin_connect_note') && !out.includes(connect)) out.push(connect);
+  // A REQUEST FOR THE QUIET TOO (2026-12-05, the operator: "ok" to "connection
+  // request by default, email when it's the only way in, InMail only when the
+  // rule is met"). Someone rarely on LinkedIn had been sent to "find a real
+  // address first", which usually found none; a request is free, and of 109
+  // sent to low or dormant profiles about one in eight was accepted.
+  if (deg !== '1' && li && !tried.has('linkedin_connect_note') && !out.includes(connect)) {
+    out.push(quiet && !knows ? { ...connect, why: 'free; rarely on LinkedIn, so it may sit a while before it is seen' } : connect);
+  }
   if (canInMail && strong && fresh && (reqStale || (quiet && !p.email))) out.push(inmail);
-  if (!p.email && (quiet || !li) && !out.includes(inmail)) {
+  if (!p.email && !li && !out.includes(inmail)) {
     out.push({ channel: null, text: 'find a real address first',
-      why: li ? 'rarely on LinkedIn, so a request may go unseen; check the Contact info on their profile, then paste it again'
-        : 'find them on LinkedIn and paste the profile; its Contact info may list one' });
+      why: 'find them on LinkedIn and paste the profile; its Contact info may list one' });
   }
   if (!p.email && p.email_guess && !tried.has('email')) {
     out.push({ channel: 'email', text: 'email to a guessed address', addr: p.email_guess,
@@ -3208,6 +3230,13 @@ function reachOptions(p, d = null) {
       why: 'the connection request went unaccepted; an InMail needs a dated event under two weeks old' });
   }
   return out;
+}
+/** The channel the rules pick first, in a few words, for a card's one-line facts. */
+function sendChannel(p, d = null) {
+  const o = reachOptions(p, d).find((x) => x.channel);
+  if (!o) return 'no channel on file';
+  return ({ email: o.text.startsWith('email to a guessed') ? 'email (guessed address)' : 'email',
+    linkedin_message: 'LinkedIn message', linkedin_connect_note: 'connection request', linkedin_inmail: 'InMail' })[o.channel] ?? o.text;
 }
 function reachLine(p, d = null) {
   const o = reachOptions(p, d);
