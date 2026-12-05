@@ -15,7 +15,9 @@ reflects a general preference becomes a new rule at the bottom, with its date.
   over sink. A panel unseen for 30 days folds into a strip at the bottom, and
   after 60 it is retired, with one click to bring it back. A new panel stays
   on top for 14 days so it gets a fair look. Views come from the page itself
-  (`chart_views`), never from the assistant's view.
+  (`chart_views`), never from the assistant's view. An order the operator sets
+  by hand on a tab (`OPERATOR_ORDER` in `src/results.mjs`) outranks views for
+  the panels it lists, and over the new-panel pin; unlisted ones keep the rules above. (2026-12-05)
 
 ## Numbers
 

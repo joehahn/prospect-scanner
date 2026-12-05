@@ -62,6 +62,15 @@ export const BRIEFS = [
 // in decides where to look; what outreach gets back decides what to send and
 // to whom. One page of 15 panels mixed the two, with the first discovery panel
 // on top and the other four at the bottom. Each tab numbers its own figures.
+// HIS ORDER OVER VIEWS (2026-12-05, the operator: "move fig 10 above 9. move
+// 12 up some as well. move 11 under 6"). Views had set the order, so a move by
+// hand would drift back. A panel listed here keeps this place among the live
+// ones, and is not pinned on top as new. A panel not listed keeps the old
+// rules: a new one on top for its fair look, the rest below, by views.
+// Same day: "move 2 below 5" (cards against accepts, below accepts by target).
+export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetfit', 'weekly', 'work',
+  'segments', 'offers', 'roles', 'levels', 'replies'] };
+
 export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift', 'targetfit']);
 export const sideOf = (id) => (INBOUND.has(id) ? 'inbound' : 'outbound');
 // On both tabs (2026-12-05, the operator: "show in both"): cards against
@@ -81,7 +90,7 @@ export function seedBriefs(db) {
  * 'live' (by recent views), 'folded' (unseen for UNSEEN_FOLD days). Retires
  * any unseen for UNSEEN_RETIRE days, and says so in the row.
  */
-export function placeBriefs(db, now = Date.now()) {
+export function placeBriefs(db, now = Date.now(), side = null) {
   const day = 86_400_000;
   const briefs = db.prepare(`SELECT * FROM chart_briefs WHERE status = 'approved'`).all();
   const views = db.prepare('SELECT brief_id, at FROM chart_views').all();
@@ -102,9 +111,13 @@ export function placeBriefs(db, now = Date.now()) {
   }
   const rank = { new: 0, live: 1, folded: 2 };
   const order = BRIEFS.map(([id]) => id);
+  const mine = (id) => { const i = (OPERATOR_ORDER[side] ?? []).indexOf(id); return i < 0 ? 9e9 : i; };
   // New panels keep their figure order: their first weeks are for a fair look,
   // so views do not move them until the window ends.
-  out.sort((a, b) => rank[a.place] - rank[b.place]
+  // A panel he placed by hand is not pinned on top as new: his place for it wins.
+  const r = (x) => (x.place === 'new' && mine(x.id) < 9e9 ? rank.live : rank[x.place]);
+  out.sort((a, b) => r(a) - r(b)
+    || mine(a.id) - mine(b.id)
     || (a.place === 'new' ? 0 : b.weight - a.weight) || order.indexOf(a.id) - order.indexOf(b.id));
   return out;
 }
@@ -146,7 +159,7 @@ const byRate = (gs) => [...gs].sort((a, b) => b.rate - a.rate || b.n - a.n);
 export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) => name, targetKind = () => null, regionOf = null, regionLabel = (k) => k ?? 'No location on file', topGoal = null, sendGoal = null, server = '', side = null } = {}) {
   seedBriefs(db);
   const onSide = (id) => !side || sideOf(id) === side || BOTH.has(id);
-  const placed = placeBriefs(db).filter((b) => onSide(b.id));
+  const placed = placeBriefs(db, Date.now(), side).filter((b) => onSide(b.id));
   const rows = sends(db);
   const reqs = matureRequests(rows);
   const accepted = reqs.filter((r) => r.accepted).length;
