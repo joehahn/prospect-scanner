@@ -30,6 +30,7 @@ import { pasteQueue } from './funnel.mjs';
 import { operatorLastSaid } from './operator-said.mjs';
 import { fieldsNear, urlFrom, matchPerson } from './paste-match.mjs';
 import { loadConfig } from './config.mjs';
+import { noteOnly, isDeclined } from './note-text.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.INBOX_PORT ?? 8787);
@@ -149,6 +150,8 @@ function serveDash(req, res, url, assistant = false) {
 const theirViewLink = (rel) => `<a href="http://${REMOTE}:${PORT}/${encodeURI(rel)}" target="_blank" rel="noopener"
   title="This page as the assistant sees it: decision buttons disabled, paste boxes live"
   style="position:fixed;top:6px;right:10px;z-index:9999;font:12px system-ui,sans-serif;padding:3px 8px;border-radius:4px;background:#eef2f8;color:#2a4a7f;border:1px solid #c8d3e6;text-decoration:none">Assistant's view &#8599;</a>`;
+const theirViewButton = (rel) => `<a href="http://${REMOTE}:${PORT}/${encodeURI(rel)}" target="_blank" rel="noopener"
+  title="This page as the assistant sees it: decision buttons disabled, paste boxes live">Assistant's view &#8599;</a>`;
 // HER VIEW IS TINTED (2026-11-18, the operator: "give [her address] a faint
 // background color ... so i can tell at a glance which I'm looking at").
 const ASSISTANT_TINT = `<style>html,body{background:#eefaf3 !important}
@@ -156,6 +159,11 @@ const ASSISTANT_TINT = `<style>html,body{background:#eefaf3 !important}
 const forViewer = (html, assistant, rel = 'ready.html') => (!assistant
   ? (REMOTE ? html.replace(/<body[^>]*>/, (m) => m + notesPanel(`/${rel}`) + refusalPanel(`/${rel}`))
     .replace(/<\/body>(?![\s\S]*<\/body>)/, `${theirViewLink(rel)}</body>`) : html)
+    // IN THE BUTTONS, UNDER SETUP (2026-12-07, the operator: "move assistant's
+    // view so it is a fixed button in the array of buttons"), where a page has
+    // them; a page without the buttons keeps the corner link.
+    .replace(/(<span class="grp">setup<\/span>[\s\S]*?)(<\/div>)([\s\S]*?)<a href="http:\/\/[^"]*" target="_blank" rel="noopener"\s+title="This page as the assistant sees it[^>]*>Assistant's view &#8599;<\/a>(?=<\/body>)/,
+      (m, a, close, rest) => `${a}${theirViewButton(rel)}${close}${rest}`)
   // Her note box goes at the TOP: at the bottom it sat under every card, ~45 MB
   // down index.html, where no one would ever reach it (2026-11-18).
   : html.split(LOCAL_HOST).join('').replace(/<body[^>]*>/, (m) => m + herNotes(rel))
@@ -663,7 +671,9 @@ async function note(fields) {
     // "it went out as is": the send-time check found something, he looked, and
     // the note went out that way regardless (src/send-check.mjs).
     if (fields.checked) args.push('--checked');
-    const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
+    // NOT execFileSync (2026-12-07): a synchronous call froze every page for as
+    // long as the send took to record, 43 s once while drafts were running.
+    const out = await run(args);
     await rebuild();
     return out.trim();
   }
@@ -683,6 +693,27 @@ async function note(fields) {
   //
   // Only when one is missing. A read the operator has already seen, or rejected
   // and re-run, is not re-derived behind his back.
+  draftsInFlight += 1;
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true; draftsInFlight -= 1;
+    if (!draftsInFlight) for (const ok of draftsIdle.splice(0)) ok();
+  };
+  try { return await readAndDraft(fields, person, channel, service, act, finish); }
+  finally { finish(); }
+}
+
+// DRAFTS STARTED TOGETHER SHARE ONE REBUILD (2026-12-07). Each draft ended in a
+// rebuild of every page, three minutes with 4,000 cards; six drafts finishing a
+// minute apart queued two or three of them back to back, and each tab waited on
+// all of them. A draft that finishes while others are still running now waits
+// for them, and they rebuild once together.
+let draftsInFlight = 0;
+const draftsIdle = [];
+const allDraftsDone = () => (draftsInFlight === 0 ? Promise.resolve()
+  : new Promise((ok) => draftsIdle.push(ok)));
+
+async function readAndDraft(fields, person, channel, service, act, finish = () => {}) {
   await awaitBackgroundRead(person);
   const lastRead = db.prepare(`SELECT MAX(created_at) at FROM reads
       WHERE person_id = ? AND rejected_at IS NULL`).get(person)?.at;
@@ -723,9 +754,9 @@ async function note(fields) {
     const a = ['run', 'draft', '--silent', '--', '--no-dash', '--person', person,
       '--channel', channel, '--revise', r];
     if (service) a.push('--service', service);
-    return runDraft(a, person);
+    return runDraft(a, person, finish);
   }
-  return runDraft(args, person);
+  return runDraft(args, person, finish);
 }
 
 // Exit 2 from `draft` means the note was written and FAILED ITS CLAIM CHECK.
@@ -735,7 +766,7 @@ async function note(fields) {
 // ASYNC SINCE 2026-10-21, so the server keeps answering while a draft runs: six
 // card tabs each pressing Draft used to wait in line, and every page load with
 // them. They now draft side by side.
-async function runDraft(args, person) {
+async function runDraft(args, person, finish = () => {}) {
   let out = '';
   try {
     out = await run(args);
@@ -749,9 +780,16 @@ async function runDraft(args, person) {
   // drafter) flags a failing note on its card before it is sent.
   // Since 2026-10-12 `draft` grades its own draft before it exits, so the
   // command line gets the same grade; this catches only a draft that skipped it.
-  try { await run(['run', 'grade', '--silent', '--', '--person', person]); }
-  catch (e) { console.log(`  grade failed for ${person}: ${String(e.stderr || e.message).slice(0, 160)}`); }
-  await rebuild();
+  // THE CARD DOES NOT WAIT FOR THE GRADE OR THE REBUILD (2026-12-07): the
+  // note is in the table now and the card reads it live (/draft-now). The grade
+  // and the rebuild follow in the background, once per batch of drafts.
+  finish();
+  (async () => {
+    try { await run(['run', 'grade', '--silent', '--', '--person', person]); }
+    catch (e) { console.log(`  grade failed for ${person}: ${String(e.stderr || e.message).slice(0, 160)}`); }
+    await allDraftsDone();
+    await rebuild();
+  })().catch((e) => console.log(`  rebuild after draft failed: ${String(e.message).slice(0, 160)}`));
   return out.trim();
 }
 
@@ -762,6 +800,22 @@ function handle(req, res) {
   const assistant = fromAssistant(req);
 
   if (req.method === 'GET') {
+    // THE PAGES' ALIVE CHECK, answered at once (2026-12-07). Unanswered, it fell
+    // through to the paste page, a query of about 30 s, and every open tab asking
+    // every 30 s kept the server busy all day.
+    if (url.pathname === '/favicon.ico' || url.pathname === '/alive') return res.writeHead(204).end();
+    // THE NEWEST DRAFT, LIVE (2026-12-07). A card is a static page rebuilt in
+    // about three minutes; it asks here on load and shows a draft written since
+    // its build at once, so a note is readable the moment the drafter is done.
+    if (url.pathname === '/draft-now') {
+      const r = db.prepare(`SELECT id, version, channel, subject, body, created_at, sent_text FROM drafts
+        WHERE person_id = ? ORDER BY id DESC LIMIT 1`).get(url.searchParams.get('person') ?? '');
+      const out = !r || (r.sent_text ?? '').trim() ? {} : {
+        id: r.id, version: r.version, channel: r.channel, subject: r.subject ?? '', created_at: r.created_at,
+        declined: isDeclined(r.body), note: isDeclined(r.body) ? '' : noteOnly(r.body),
+        why: String(r.body ?? '').split(/^NOTES\s*$/m)[1] ?? '' };
+      return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(out));
+    }
     if (url.pathname === '/paste') return send(page(db));
     if (serveDash(req, res, url, assistant)) return;
     return send(page(db));

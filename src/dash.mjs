@@ -892,14 +892,51 @@ function layout({ title, h1, sub, body, pages, currentId, personas = [], counts 
 <script>
 // NO SERVER, NO SAVE, AND SAY SO. If the local server is not answering, every
 // click and paste on this page is lost; show that before anyone clicks.
+// NOT ON ONE MISSED ANSWER (2026-12-07). A restart takes the server away for a
+// few seconds, and one failed check put the warning up on every page opened
+// then. It now shows after about 20 s of no answer and comes down by itself.
 window.addEventListener('DOMContentLoaded', () => {
-  fetch('${SERVER}/ready.html', { mode: 'no-cors', cache: 'no-store' }).catch(() => {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:sticky;top:0;z-index:99;background:#b3261e;color:#fff;padding:10px 16px;font-weight:600';
-    d.textContent = 'The local server is not running, so clicks, pastes and drafts on this page will NOT be saved. '
-      + 'Start it with: npm run inbox, then open ${SERVER}/' + (location.pathname.split('/').pop() || 'index.html');
-    document.body.prepend(d);
-  });
+  let d = null, misses = 0;
+  const check = () => fetch('${SERVER}/favicon.ico', { mode: 'no-cors', cache: 'no-store' })
+    .then(() => { misses = 0; if (d) { d.remove(); d = null; } })
+    .catch(() => {
+      misses += 1;
+      if (misses < 4 || d) return;
+      d = document.createElement('div');
+      d.style.cssText = 'position:sticky;top:0;z-index:99;background:#b3261e;color:#fff;padding:10px 16px;font-weight:600';
+      d.textContent = 'The local server is not running, so clicks, pastes and drafts on this page will NOT be saved. '
+        + 'Start it with: npm run inbox, then open ${SERVER}/' + (location.pathname.split('/').pop() || 'index.html');
+      document.body.prepend(d);
+    })
+    .finally(() => setTimeout(check, misses ? 5000 : 30000));
+  check();
+});
+// A DRAFT WRITTEN SINCE THIS PAGE WAS BUILT (2026-12-07). The page is rebuilt
+// minutes after a draft; on a card's own tab the note box asks the server for
+// the newest draft and shows it now. The grade follows with the rebuild.
+window.addEventListener('DOMContentLoaded', () => {
+  const only = new URLSearchParams(location.search).get('card');
+  if (!only || location.protocol === 'file:') return;
+  const box = document.querySelector('#' + CSS.escape(only) + ' details.notebox');
+  if (!box) return;
+  fetch('${SERVER}/draft-now?person=' + encodeURIComponent(box.dataset.person), { cache: 'no-store' })
+    .then((r) => r.json()).then((j) => {
+      if (!j.id || String(j.id) === box.dataset.draft) return;
+      const f = box.querySelector('form.nb');
+      f.querySelector('textarea[name="body"]').value = j.note;
+      const subj = f.querySelector('input[name="subject"]'); if (subj) subj.value = j.subject || '';
+      const sel = f.querySelector('select[name="channel"]'); if (sel) { sel.value = j.channel; sel.dispatchEvent(new Event('change')); }
+      const sum = box.querySelector('summary');
+      sum.innerHTML = '<b>Note</b> <span class="dim">v' + j.version + ', just written; the grade shows after the page rebuilds</span>';
+      const old = box.querySelector('details.nbwhy'); if (old) old.remove();
+      if (j.why) {
+        const w = document.createElement('details'); w.className = 'nbwhy';
+        w.innerHTML = '<summary class="dim">' + (j.declined ? 'why it declined' : 'why it wrote that') + '</summary><pre></pre>';
+        w.querySelector('pre').textContent = j.why;
+        f.querySelector('textarea[name="body"]').after(w);
+      }
+      box.dataset.draft = String(j.id); box.open = true;
+    }).catch(() => {});
 });
 // ONE CARD IN ITS OWN TAB (2026-10-21). Every card gets a link that opens this
 // same page with ?card=<its id>; that page shows the card alone, so it can sit
@@ -972,6 +1009,21 @@ document.addEventListener('submit', (e) => {
   tick.className = 'working';
   tick.textContent = ' ' + says + '\u2026 this takes about half a minute; the page will come back here.';
   f.appendChild(tick);
+  // SENT CLOSES A CARD'S OWN TAB (2026-12-06, the operator: "after i click Sent
+  // as button can the browser tab be made to dissapear?"). Only a tab holding
+  // one card (?card=); the Ready page itself stays. The post goes by fetch so
+  // a refusal still shows, as the page the server returns; on success the tab
+  // closes, and where the browser will not close it, it goes back as before.
+  if (label === 'sent' && f.matches('form.nb') && /[?&]card=/.test(location.search) && location.protocol !== 'file:') {
+    e.preventDefault();
+    const body = new URLSearchParams(new FormData(f));
+    fetch(f.action, { method: 'POST', body, redirect: 'manual' }).then((r) => {
+      if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400)) {
+        window.close();
+        setTimeout(() => { location.href = b ? b.value : '/'; }, 400);
+      } else return r.text().then((h) => { document.open(); document.write(h); document.close(); });
+    }).catch(() => HTMLFormElement.prototype.submit.call(f));
+  }
 });
 </script></head><body data-page="${esc(currentId ?? '')}"><div class="wrap">
 <header><h1>${esc(h1)}</h1><p class="sub">${sub}</p></header>
@@ -1980,8 +2032,8 @@ function profilePanel(p, d) {
   // than implying a rate it does not have.
   const prefersInMail = !p.email && p.profile_url;
 
-  return `${reachLine(p, d)}
-  ${need.length ? `<p class="need"><b>Worth adding:</b> ${need.join(' · ')}</p>` : ''}
+  // Reach by sits just above the note box (operator, 2026-12-07), not here.
+  return `${need.length ? `<p class="need"><b>Worth adding:</b> ${need.join(' · ')}</p>` : ''}
   ${pasted
     ? `<details class="raw"><summary>The LinkedIn profile you pasted on ${
         esc((pasted.retrieved_at ?? '').slice(0, 10))} — ${pasted.body.length} characters</summary>
@@ -2264,7 +2316,7 @@ ${balanceForm}</section>`;
   const readyNote = (p) => {
     const latest = draftsOf?.get(p.person_id)?.[0] ?? null;
     const { email, email_guess: guess } = db.prepare('SELECT email, email_guess FROM people WHERE id = ?').get(p.person_id) ?? {};
-    return noteBox(p, latest, { channel: noteDefault(pFull(p)), email, guess });
+    return noteBox(p, latest, { channel: noteDefault(pFull(p), d), email, guess });
   };
   // THE SAME FILTER ATTRIBUTES AS ON ALL PROSPECTS, so a target, offer or
   // geography chip narrows the day's cards in place.
@@ -2319,9 +2371,9 @@ ${balanceForm}</section>`;
     <li>Value: ${cited(pick.value_why)}</li>${pick.against_example
       ? `<li>Against the examples: ${cited(pick.against_example)}</li>` : ''}</ul></details>
   <p class="lookup">${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url)}</p>
-  ${reachLine(pFull(p), d)}
   ${pastedQ.get(p.person_id)?.at ? pasteBox(p).replace('<b>Paste a profile</b>', '<b>Paste again</b>') : pasteBox(p)}
   ${verdictBox(p, mine)}
+  ${reachLine(pFull(p), d)}
   ${readyNote(p)}
 </article>`;
   };
@@ -3077,8 +3129,16 @@ function glanceBox(draft) {
 // the channel while composing anyway. A 1st-degree contact cannot be sent a
 // request, so theirs opens on a message. The reach advice beside the box is
 // unchanged and still says when email or an InMail is the better way in.
-function noteDefault(p) {
-  return String(p?.degree ?? '') === '1' ? 'linkedin_message' : 'linkedin_connect_note';
+function noteDefault(p, d = null) {
+  if (String(p?.degree ?? '') === '1') return 'linkedin_message';
+  return inmailTrial(p, d) ? 'linkedin_inmail' : 'linkedin_connect_note';
+}
+/** In the InMail trial's niches, with this week's share of credits not yet spent, and nothing sent to them yet. */
+function inmailTrial(p, d = null) {
+  if (!d?.trialNiche || !(d.trialWeekLeft > 0)) return false;
+  if (String(p?.degree ?? '') === '1' || !isProfile(p?.profile_url)) return false;
+  const tried = d.triedChannels?.(p.person_id) ?? new Set();
+  return tried.size === 0 && d.trialNiche(p);
 }
 
 function noteBox(p, latest, { channel: preferred = null, email = null, guess = null } = {}) {
@@ -3116,7 +3176,7 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
     : guessed ? `<code>${esc(guessed)}</code> <button type="button" class="copy" data-copy="${esc(guessed)}">copy</button>
       <span class="dim">guessed from the firm's pattern, not confirmed</span>`
       : '<span class="dim">no address on file; paste the profile if it lists one</span>';
-  return `<details class="notebox"><summary><b>Note</b>${draft
+  return `<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
     ? (declined ? ` <b class="dim">— the stage declined to draft one</b>`
       : ` <span class="dim">v${esc(draft.version)}, ${esc(String(draft.created_at).slice(0, 10))}</span>${declined ? '' : gradeLine(draft).mark}`)
     : ` <span class="dim">— ${sentAlready ? 'none since the one sent' : 'none yet'}</span>`}</summary>
@@ -3192,6 +3252,8 @@ function reachOptions(p, d = null) {
   // THE OPERATOR'S RULE (2026-09-27): "if he is inmail worthy we should inmail,
   // if not then research his email." Revised below for 2nd degree.
   const out = [];
+  // Shorter on the card at the operator's request (2026-12-07): the channel, no reasons.
+  if (inmailTrial(p, d)) out.push({ ...inmail, why: null });
   if (p.email && !tried.has('email')) out.push({ channel: 'email', text: 'email, free', addr: p.email, why: 'a real address, which reaches them wherever they are' });
   if (deg === '1' && !tried.has('linkedin_message')) out.push({ channel: 'linkedin_message', text: 'LinkedIn message, free', why: 'you are connected' });
   if (knows && deg !== '1' && li && !tried.has('linkedin_connect_note')) out.push(connect);
@@ -3213,16 +3275,16 @@ function reachOptions(p, d = null) {
   // address first", which usually found none; a request is free, and of 109
   // sent to low or dormant profiles about one in eight was accepted.
   if (deg !== '1' && li && !tried.has('linkedin_connect_note') && !out.includes(connect)) {
-    out.push(quiet && !knows ? { ...connect, why: 'free; rarely on LinkedIn, so it may sit a while before it is seen' } : connect);
+    out.push(quiet && !knows ? { ...connect, why: 'free; rarely on LinkedIn' } : connect);
   }
-  if (canInMail && strong && fresh && (reqStale || (quiet && !p.email))) out.push(inmail);
-  if (!p.email && !li && !out.includes(inmail)) {
+  if (canInMail && strong && fresh && (reqStale || (quiet && !p.email)) && !out.some((x) => x.channel === 'linkedin_inmail')) out.push(inmail);
+  if (!p.email && !p.email_guess && !li && !out.includes(inmail)) {
     out.push({ channel: null, text: 'find a real address first',
       why: 'find them on LinkedIn and paste the profile; its Contact info may list one' });
   }
   if (!p.email && p.email_guess && !tried.has('email')) {
     out.push({ channel: 'email', text: 'email to a guessed address', addr: p.email_guess,
-      why: 'guessed from the firm\'s pattern; it may bounce, or fail silently' });
+      why: null });
   }
   // A request that went unanswered is an answer: nothing more is sent.
   if (!out.length && tried.has('linkedin_connect_note') && deg !== '1') {
@@ -3553,7 +3615,8 @@ function cards(list, cfg, d) {
         warnGates.map((g) => `<li><b>${esc(g.gate_id)}</b> — ${esc(g.reason ?? '')}
           <span class="dim">${checkLabel(g)}</span></li>`).join('')}</ul></div>` : ''}
       ${backstoryPanel(p, d)}
-      ${noteBox(p, (d.backstory ?? d).draftsByPerson?.get(p.person_id)?.[0] ?? null, { channel: noteDefault(p) })}
+      ${reachLine(p, d)}
+      ${noteBox(p, (d.backstory ?? d).draftsByPerson?.get(p.person_id)?.[0] ?? null, { channel: noteDefault(p, d) })}
     </article>`;
   }).join('');
 }
@@ -3620,6 +3683,28 @@ function buildAll(db, cfg, targeting) {
     if (!b) return null;
     return Math.max(0, b.credits - db.prepare(`SELECT COUNT(*) n FROM outreach WHERE channel = 'linkedin_inmail' AND id > ?`).get(b.after_id).n);
   })();
+  // THE INMAIL TRIAL (2026-12-06, the operator: "can you manage the above
+  // experiment so that inmail credits are consumed monthly not immediately ...
+  // change that to inmail for the cards in question"). Where connection
+  // requests are accepted least (retail and consumer firms, banks and credit
+  // firms, and people rarely on LinkedIn) a card's note opens on InMail
+  // instead, so InMail and requests can be compared there (read ~mid-January).
+  // Paced to last the month: this week's share is what is left, spread over
+  // the weeks left in the month; once it is spent, cards open on a request
+  // again until Monday. An Open Profile InMail is free and does not count.
+  const TRIAL_SEGMENTS = new Set(['retail_consumer', 'banking_credit']);
+  const segQ = db.prepare('SELECT o.segment FROM people p JOIN orgs o ON o.id = p.org_id WHERE p.id = ?').pluck();
+  const now = new Date();
+  const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const paidCol = db.prepare(`SELECT 1 FROM pragma_table_info('outreach') WHERE name = 'credit_spent'`).get();
+  const sentWeek = db.prepare(`SELECT COUNT(*) FROM outreach WHERE channel = 'linkedin_inmail' AND sent_at >= ?
+      ${paidCol ? 'AND COALESCE(credit_spent, 1) = 1' : ''}`).pluck().get(monday.toISOString().slice(0, 10));
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const weeksLeft = Math.max(1, Math.ceil((monthEnd - now.getDate() + 1) / 7));
+  d.trialWeekLeft = d.inmailLeft == null ? 0
+    : Math.max(0, Math.min(d.inmailLeft, Math.ceil((d.inmailLeft + sentWeek) / weeksLeft) - sentWeek));
+  d.trialNiche = (p) => TRIAL_SEGMENTS.has(segQ.get(p.person_id))
+    || ['low', 'dormant'].includes(String(p.platform_activity ?? '').toLowerCase());
   // WHAT EACH FIRM DOES, one line from its own site, for every card.
   const firmDesc = new Map();
   // "Profile extracted for X" is enrich's placeholder when a site said nothing; not a description.

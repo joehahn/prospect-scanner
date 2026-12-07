@@ -51,7 +51,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, startRun, finishRun, slugify } from './db.mjs';
-import { personIdAt } from './people-match.mjs';
+import { personIdAt, isPlaceholderName } from './people-match.mjs';
+import { orgIdFor } from './org-match.mjs';
 import { loadConfig, triggerWeight } from './config.mjs';
 import { loadTargeting } from './targeting.mjs';
 import { complete } from './models.mjs';
@@ -645,7 +646,7 @@ async function discover(db, cfg, targeting, news, since, runId, args) {
     ON CONFLICT(id) DO UPDATE SET title = COALESCE(people.title, excluded.title)`);
   let namedPeople = 0;
   for (const f of found) {
-    const id = f.already?.id ?? slugify(f.name);
+    const id = f.already?.id ?? orgIdFor(db, f.name, slugify(f.name));
     insOrg.run({ id, name: f.name, domain: f.domain ?? null, today: day,
       // Only stored when the judge actually gave one; a null stays null rather
       // than becoming a zero that reads as a tiny firm.
@@ -661,7 +662,7 @@ async function discover(db, cfg, targeting, news, since, runId, args) {
     // overwritten: a staff listing read off the firm's own leadership page is
     // better evidence than a reporter's paraphrase, so an existing one wins.
     for (const q of f.people ?? []) {
-      if (!q?.name || !q?.title) continue;
+      if (!q?.name || !q?.title || isPlaceholderName(q.name)) continue;
       insPerson.run({ id: personIdAt(db, id, q.name, slugify(q.name)), org: id, name: q.name, title: q.title,
         notes: `Named in the article that triggered this firm, ${f.event_date}: ${f.source_url}` });
       namedPeople += 1;

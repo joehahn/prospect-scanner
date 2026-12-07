@@ -174,3 +174,28 @@ export function personIdAt(db, orgId, name, fresh) {
   const known = samePersonOnFile(db, { name, orgId });
   return known?.sameOrg ? known.id : fresh;
 }
+
+// A TEMPLATE'S PLACEHOLDER IS NOT A PERSON (2026-12-07). A firm's site still
+// carried its theme's sample team, "Partner One", "Partner Two" and "Partner
+// Three", and enrich filed all three as staff; one reached the paste list as a
+// Managing Partner. A seat word followed by a counting word, a sample name, or
+// filler text is refused wherever people are filed.
+const SEAT_WORD = new Set(['partner', 'member', 'team', 'staff', 'employee', 'person', 'name', 'author',
+  'advisor', 'director', 'manager', 'speaker', 'panelist', 'moderator', 'executive', 'leader', 'founder',
+  'admin', 'user', 'guest', 'associate', 'consultant', 'officer', 'agent', 'attorney', 'lawyer', 'doctor']);
+const COUNT_WORD = /^(one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|\d+|[a-z])$/;
+const SAMPLE = new Set(['john doe', 'jane doe', 'first last', 'firstname lastname',
+  'first name last name', 'your name', 'full name', 'team member', 'staff member', 'name surname']);
+
+/** Whether a name is a template placeholder rather than a person. */
+export function isPlaceholderName(name) {
+  const raw = String(name ?? '').trim();
+  if (!raw) return true;
+  const s = raw.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  // A name in another script (Japanese, Arabic) has no Latin letters to test.
+  if (!s) return false;
+  if (/\b(lorem|ipsum|placeholder|tbd|tba|to be announced|to be determined|sample|example)\b/.test(s)) return true;
+  if (SAMPLE.has(s)) return true;
+  const w = s.split(' ');
+  return w.length >= 2 && SEAT_WORD.has(w[0]) && w.slice(1).every((x) => COUNT_WORD.test(x) || SEAT_WORD.has(x));
+}

@@ -37,7 +37,8 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, startRun, finishRun, slugify } from './db.mjs';
-import { personIdAt } from './people-match.mjs';
+import { personIdAt, isPlaceholderName } from './people-match.mjs';
+import { orgIdFor } from './org-match.mjs';
 import { loadConfig, triggerWeight } from './config.mjs';
 import { loadTargeting } from './targeting.mjs';
 import { loadBusiness } from './business.mjs';
@@ -450,12 +451,12 @@ function saveFinds(db, cfg, finds, findOrg) {
   let n = 0;
   for (const h of finds) {
     const existing = findOrg(h.organisation);
-    const orgId = existing?.id ?? slugify(h.organisation);
+    const orgId = existing?.id ?? orgIdFor(db, h.organisation, slugify(h.organisation));
     db.prepare(`INSERT OR IGNORE INTO orgs (id, name, first_seen, source, seeded) VALUES (?, ?, ?, ?, 0)`)
       .run(orgId, h.organisation, day, `intake search: ${h.query}`);
     const date = /^\d{4}-\d{2}-\d{2}/.test(h.date ?? '') ? h.date.slice(0, 10) : null;
     let personId = null;
-    if (h.person?.trim() && /\s/.test(h.person.trim())) {
+    if (h.person?.trim() && /\s/.test(h.person.trim()) && !isPlaceholderName(h.person)) {
       personId = slugify(h.person);
       const other = db.prepare('SELECT org_id FROM people WHERE id = ?').get(personId);
       if (!other) {

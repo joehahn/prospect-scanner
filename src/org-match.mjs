@@ -51,3 +51,32 @@ export function otherOrgInTitle(title, orgName) {
   if (!own.length) return null;
   return own.some((w) => claimed.includes(w)) ? null : m[1].trim();
 }
+
+// ONE FIRM, TWO LEGAL SUFFIXES (2026-12-07). A conference agenda printed a
+// food maker's name with "Inc." while the firm was already on file without it,
+// and its slug made a second firm. Its planning director
+// was then filed twice, once at each, and reached the paste list as someone
+// new. Only legal-form words and punctuation are ignored: "Acme Holdings" and
+// "Acme Capital" can be two firms, "Acme Inc." and "Acme, LLC" cannot.
+const LEGAL_FORM = new Set(['the', 'inc', 'incorporated', 'llc', 'llp', 'lp', 'ltd', 'limited', 'corp',
+  'corporation', 'co', 'plc', 'sa', 'ag', 'gmbh', 'nv', 'bv', 'pllc', 'pc']);
+
+/** A firm's name without its legal form: equal keys are one firm. Null when nothing is left. */
+export function legalNameKey(name) {
+  const w = String(name ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/)
+    .filter((x) => x && !LEGAL_FORM.has(x));
+  return w.length ? w.join(' ') : null;
+}
+
+/**
+ * The id to file a firm name under: a firm already on file whose name differs
+ * only in legal form, or `fresh` when there is none.
+ */
+export function orgIdFor(db, name, fresh) {
+  const key = legalNameKey(name);
+  if (!key) return fresh;
+  const first = key.split(' ')[0];
+  const rows = db.prepare('SELECT id, name FROM orgs WHERE lower(name) LIKE ?').all(`%${first}%`);
+  return rows.find((r) => legalNameKey(r.name) === key)?.id ?? fresh;
+}
