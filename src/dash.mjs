@@ -48,7 +48,7 @@ import { upcomingTalks } from './events.mjs';
 import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE } from './funnel.mjs';
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
-import { sends, matureRequests } from './outcomes.mjs';
+import { sends, matureRequests, ACCEPT_DAYS } from './outcomes.mjs';
 import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -272,7 +272,7 @@ function nav(pages, currentId, personas = [], counts = {}, forms = [], minimal =
     .sort((x, y) => rateOf(y.a) - rateOf(x.a) || y.a.n - x.a.n);
   const targetChips = (situation) => targets.filter(({ p }) => (p.vertical.kind === 'situation') === situation).map(({ p, a }) => chip('sectors', p.vertical.id, p.label, {
     extra: a.n >= 15 ? ` <span class="dim">${Math.round((100 * a.k) / a.n)}%</span>` : '',
-    title: a.n ? `${a.k} of ${a.n} connection requests accepted, counting those at least 14 days old${a.n < 15 ? '; too few to show a rate' : ''}`
+    title: a.n ? `${a.k} of ${a.n} connection requests accepted, counting those at least ${ACCEPT_DAYS} days old${a.n < 15 ? '; too few to show a rate' : ''}`
       : 'No connection requests here old enough to count yet' })).join('');
   const statusCol = currentId === 'index' ? col('status &middot; filter',
     [['open', 'Open'], ['cooling', 'Cooling off'], ['in_flight', 'In flight']]
@@ -2525,7 +2525,8 @@ ${balanceForm}</section>`;
   // paste box, so a profile can still be pasted before deciding.
   // Every Ready card carries the paste box now (card() adds it), decided or not:
   // the To paste shortcut lists decided cards too, and one had no box to paste into.
-  const openCard = (c) => card(c).replace(/(<p class="lookup">)/, `${pastedLine(c.p)}${blindFacts(c.p)}$1`);
+  // A function, not a string: a pasted "$180M" would otherwise read as "$1" plus "80M".
+  const openCard = (c) => card(c).replace(/<p class="lookup">/, (m) => `${pastedLine(c.p)}${blindFacts(c.p)}${m}`);
   const perFirm = new Map();
   for (const c of open) perFirm.set(c.p.org_id, (perFirm.get(c.p.org_id) ?? 0) + 1);
   const blindList = open.map((c, i) => {

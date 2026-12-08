@@ -38,8 +38,13 @@ export const CHANNELS = {
   linkedin_conversation: 'LinkedIn conversation',
 };
 
-/** Days a send must be old before its accept or reply counts. */
+/** Days a send must be old before its reply counts. */
 export const MATURE_DAYS = 14;
+/** Days a connection request must be old before its accept counts. Of 111
+ *  accepts by 2026-12-08, 99 came within 7 days and 100 within 14, so the
+ *  shorter wait loses almost nothing and reads a thin target sooner (operator,
+ *  2026-12-08). */
+export const ACCEPT_DAYS = 7;
 /** Fewest sends a group needs to be shown on its own. */
 export const MIN_GROUP = 15;
 
@@ -111,6 +116,7 @@ export function sends(db) {
     judged.get(j.person_id).push(j);
   }
   const matureBy = daysAgo(MATURE_DAYS);
+  const acceptBy = daysAgo(ACCEPT_DAYS);
   return rows.map((o) => {
     const rs = resp.get(o.id) ?? [];
     const bounce = (r) => r.sentiment === 'bounced' || /bounced|undeliverable/i.test(r.outcome ?? '');
@@ -129,6 +135,7 @@ export function sends(db) {
       ...roleOf(o.title),
       rating,
       mature: o.sent_at <= matureBy,
+      acceptMature: o.sent_at <= acceptBy,
       bounced,
       accepted: o.channel === 'linkedin_connect_note' && (ACCEPTED_STATUS.has(o.status) || rs.some((r) => r.sentiment === 'accepted')),
       // A bounce is never a reply, whatever the status says: one send bounced
@@ -259,7 +266,7 @@ export function industryYield(db) {
 }
 
 /** Connection requests old enough to have been accepted. */
-export const matureRequests = (rows) => rows.filter((r) => r.channel === 'linkedin_connect_note' && r.mature);
+export const matureRequests = (rows) => rows.filter((r) => r.channel === 'linkedin_connect_note' && r.acceptMature);
 
 /** Per channel: sent, bounced, delivered, mature, accepted, replied, positive. */
 export function channelScores(rows) {

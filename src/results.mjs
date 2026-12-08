@@ -10,7 +10,7 @@
 // UNSEEN_RETIRE days is retired, and one click brings a retired one back. A
 // new panel stays on top for its first NEW_DAYS days so it gets a fair look.
 
-import { sends, rates, matureRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, MIN_GROUP } from './outcomes.mjs';
+import { sends, rates, matureRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
 
 export const NEW_DAYS = 14;
 export const UNSEEN_FOLD = 30;
@@ -432,7 +432,7 @@ ${src.map((r) => `<tr><td>${esc(r.route)}</td><td class="num">${r.found}</td><td
     if (fit.length >= 2) {
       panels.targetfit = {
         title: `Cards against accepts, by target`,
-        caption: `Each dot is a target: new cards in the last ${CARD_DAYS} days across on a log scale, connection requests accepted up, with a bar for where the true rate likely lies. Blue is a buyer target, orange a situation target; hollow dots have under ${MIN_GROUP} requests, so their rate is a guess. The dashed line is all requests, ${overall == null ? 'none yet' : pct(overall)}. Top left accepts well on few cards, so widen; bottom right is many cards accepting poorly.${noCards.length ? ` No new cards, so not drawn: ${noCards.join(', ')}.` : ''}`,
+        caption: `Each dot is a target: new cards in the last ${CARD_DAYS} days across on a log scale, connection requests accepted up (counting those at least ${ACCEPT_DAYS} days old), with a bar for where the true rate likely lies. Blue is a buyer target, orange a situation target; hollow dots have under ${MIN_GROUP} requests, so their rate is a guess. The dashed line is all requests, ${overall == null ? 'none yet' : pct(overall)}. Top left accepts well on few cards, so widen; bottom right is many cards accepting poorly.${noCards.length ? ` No new cards, so not drawn: ${noCards.join(', ')}.` : ''}`,
         height: 420,
       };
       scripts.push(`{ const f = ${J(fit)};
