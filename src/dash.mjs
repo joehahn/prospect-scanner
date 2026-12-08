@@ -20,7 +20,11 @@ import { writeFileSync as writeNow, renameSync, mkdirSync, readFileSync, readdir
 // written in place could be served half-written, and a card cut off. Each is
 // written beside itself and renamed over the old one, which a reader sees
 // either before or after, never during.
+// DASH_TIMING=1 prints each phase's seconds, to find where a rebuild spends them.
+let lastTick = Date.now();
+const tick = (label) => { if (process.env.DASH_TIMING) console.log(`  ${((Date.now() - lastTick) / 1000).toFixed(1)} s  ${label}`); lastTick = Date.now(); };
 function writeFileSync(f, data) {
+  tick(`page ${String(f).split('/').pop()} (${(String(data).length / 1e6).toFixed(1)} MB)`);
   const tmp = `${f}.${process.pid}.tmp`;
   writeNow(tmp, data);
   renameSync(tmp, f);
@@ -45,6 +49,7 @@ import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS } from './f
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
 import { sends, matureRequests } from './outcomes.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = resolve(ROOT, 'data/dash');
@@ -54,6 +59,8 @@ const OUT_DIR = resolve(ROOT, 'data/dash');
 // With the full address the page works however it was opened, and the page
 // warns when the server is not there to receive a click.
 const SERVER = `http://127.0.0.1:${process.env.INBOX_PORT ?? 8787}`;
+// When this build read the database: the page asks the server what changed since.
+const BUILT_AT = new Date().toISOString();
 const OUT = resolve(ROOT, 'data/dashboard.html');   // kept: the single-page entry point
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
@@ -234,8 +241,12 @@ function nav(pages, currentId, personas = [], counts = {}, forms = [], minimal =
   const byId = new Map(pages.map((p) => [p.id, p]));
   const his = (on) => (on ? ' data-his="1"' : '');
   const pageLink = (p) => `<a href="${p.file}"${p.id === currentId ? ' class="here"' : ''}${his(HIS_PAGES.has(p.id))}>${esc(p.label)}</a>`;
+  // REBUILD EVERY PAGE, on his click (2026-12-07): cards are live, so lists and
+  // order catch up here or with the morning run.
+  const rebuildBtn = `<a href="#" data-his="1" title="Cards are always current; this rebuilds every page's lists and order (a minute or two)"
+    onclick="fetch('${SERVER}/rebuild',{method:'POST'}).then(()=>{this.textContent='Rebuilding: reload in a minute or two'}).catch(()=>{this.textContent='Server not running'});return false">Rebuild pages</a>`;
   const groupCol = ([h, ids]) => `<div class="col"><span class="grp">${h}</span>${
-    ids.map((i) => byId.get(i)).filter(Boolean).map(pageLink).join('')}</div>`;
+    ids.map((i) => byId.get(i)).filter(Boolean).map(pageLink).join('')}${h === 'setup' ? rebuildBtn : ''}</div>`;
   // `under` stacks filter columns beneath a page group (2026-11-19: the status
   // buttons sit under "how it is going").
   const pageColsWith = (under = {}) => PAGE_GROUPS.map((g) => (under[g[0]]
@@ -336,7 +347,7 @@ function serviceOff(cfg, sv) {
 
 function collect(db, cfg, targeting) {
   BLEND = { person: 0.6, firm: 0.4, ...(targeting.ranking?.shortlist_blend ?? {}) };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const runId = db.prepare('SELECT MAX(run_id) r FROM scores').get()?.r ?? null;
 
   const firms = db.prepare(`
@@ -938,6 +949,69 @@ window.addEventListener('DOMContentLoaded', () => {
       box.dataset.draft = String(j.id); box.open = true;
     }).catch(() => {});
 });
+// CARDS, LIVE (2026-12-07). The pages are rebuilt nightly or from the Rebuild
+// button, not after every paste, send or verdict. On load the page asks the
+// server who has changed since it was built and swaps in their cards, rendered
+// fresh (cardsFor in dash.mjs), with Ready's counts. A card that has left its
+// list is marked moved. From disk, or with the server down, the page is as built.
+window.addEventListener('DOMContentLoaded', () => {
+  if (location.protocol === 'file:') return;
+  const BUILT = '${BUILT_AT}';
+  const only = new URLSearchParams(location.search).get('card');
+  const onPage = new Map();
+  for (const a of document.querySelectorAll('article.card[id]')) {
+    const id = a.id.replace(/^[rp]-/, '');
+    if (!onPage.has(id)) onPage.set(id, []);
+    onPage.get(id).push(a);
+  }
+  const onlyId = only ? only.replace(/^[rp]-/, '') : null;
+  const isReady = document.body.dataset.page === 'ready';
+  fetch('${SERVER}/changed?since=' + encodeURIComponent(BUILT), { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+    let want = (j.people || []).filter((id) => onPage.has(id));
+    if (onlyId) want = (want.includes(onlyId) || !document.getElementById(only)) ? [onlyId] : [];
+    if (!want.length && !(isReady && !onlyId && (j.people || []).length)) return;
+    return fetch('${SERVER}/cards?ids=' + encodeURIComponent(want.join(',')), { cache: 'no-store' })
+      .then((r) => r.json()).then((c) => {
+        const html = (s) => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstElementChild; };
+        const link = (card) => { const h = card.querySelector('h3'); if (!h || only) return;
+          const a = document.createElement('a'); a.href = location.pathname + '?card=' + encodeURIComponent(card.id);
+          a.target = '_blank'; a.title = 'Open this card in its own tab'; a.textContent = '↗';
+          a.style.cssText = 'margin-left:.4rem;text-decoration:none;font-weight:400'; a.classList.add('cardlink'); h.appendChild(a); };
+        for (const id of want) {
+          const fresh = (c.cards || {})[id] || {};
+          for (const old of onPage.get(id) || []) {
+            const s = old.id.startsWith('r-') ? fresh.r : fresh.p;
+            if (s) { const el = html(s); old.replaceWith(el); link(el); }
+            else if (!old.dataset.moved) {
+              old.dataset.moved = '1'; old.style.opacity = '.5';
+              old.insertAdjacentHTML('afterbegin', '<p class="dim"><b>Moved:</b> no longer on this list (sent, decided or re-rated). The page catches up at the next rebuild.</p>');
+            }
+          }
+          // A card opened on its own that the page, as built, does not have yet.
+          if (onlyId === id && !document.getElementById(only)) {
+            const s = only.startsWith('p-') ? fresh.p : (fresh.r || fresh.p);
+            const wrap = document.querySelector('.wrap');
+            if (s && wrap) {
+              const el = html(s); const all = document.createElement('p');
+              all.innerHTML = '<a href="' + location.pathname + '">← all cards</a>';
+              wrap.replaceChildren(all, el);
+              if (el.dataset.name) document.title = el.dataset.name;
+            }
+          }
+          if (onlyId === id) for (const nb of document.querySelectorAll('details.notebox')) nb.open = true;
+        }
+        if (isReady && !onlyId) {
+          for (const [key, s] of Object.entries(c.panels || {})) {
+            const old = document.getElementById(key);
+            if (old && s) old.replaceWith(html(s));
+            else if (old && !s) old.remove();
+          }
+          document.dispatchEvent(new Event('lists-live'));
+        }
+        document.dispatchEvent(new Event('cards-live'));
+      });
+  }).catch(() => {});
+});
 // ONE CARD IN ITS OWN TAB (2026-10-21). Every card gets a link that opens this
 // same page with ?card=<its id>; that page shows the card alone, so it can sit
 // in a tab while the operator writes, and its forms post back to it.
@@ -1472,7 +1546,7 @@ const ACCEPTED_WINDOW_DAYS = 14;
 
 /** Accepted a request in the window, or have a note drafted since, and have had nothing since. */
 function acceptedRows(db) {
-  const since = new Date(Date.now() - ACCEPTED_WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - ACCEPTED_WINDOW_DAYS * 86400000));
   return db.prepare(`
     SELECT p.id AS person_id, p.name, p.title, p.profile_url, g.name AS org_name,
            x.sent_at, MAX(r.responded_at) AS accepted_at
@@ -1493,13 +1567,13 @@ function acceptedRows(db) {
        -- HELD UNTIL A DATE THEY NAMED (2026-11-04). One accepted, asked to be
        -- written to at quarter's end, and still showed here as a message due.
        AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > ?)
-     GROUP BY p.id ORDER BY accepted_at DESC, p.name`).all(since, new Date().toISOString().slice(0, 10));
+     GROUP BY p.id ORDER BY accepted_at DESC, p.name`).all(since, localDate());
 }
 
 /** People with a worthy comment card still open: not posted, not skipped, post in the window. */
 function openCommentPeople(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'").get()) return new Set();
-  const since = new Date(Date.now() - ACCEPTED_WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - ACCEPTED_WINDOW_DAYS * 86400000));
   return new Set(db.prepare(`SELECT c.person_id FROM comments c WHERE c.worthy = 1 AND c.posted_at IS NULL
       AND c.skipped_at IS NULL AND COALESCE(c.post_date, substr(c.created_at, 1, 10)) >= ?
       AND c.id = (SELECT MAX(id) FROM comments x WHERE x.person_id = c.person_id)`).all(since).map((r) => r.person_id));
@@ -1517,7 +1591,7 @@ export function writeOn(acceptedAt) {
 
 function acceptedPanel(db, d) {
   const rows = acceptedRows(db);
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localDate();
   const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
   if (!rows.length) return '';
   // NOT A CONNECTION NOTE. Someone who accepted never gets another, and an
@@ -1626,7 +1700,7 @@ function acceptedQuiet(db) {
        AND NOT EXISTS (SELECT 1 FROM responses h JOIN outreach z ON z.id = h.outreach_id WHERE z.person_id = p.id
                         AND COALESCE(h.sentiment, '') NOT IN ('accepted', 'bounced'))
        AND NOT EXISTS (SELECT 1 FROM do_not_contact n WHERE n.person_id = p.id)
-       AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now'))
+       AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now', 'localtime'))
      GROUP BY p.id`).all();
 }
 /** Per person, the dated events first seen after `last_sent`; `worthDays` is how recent counts as worth a note. */
@@ -1729,11 +1803,11 @@ function inmailCandidates(db) {
     SELECT p.id, p.name, p.title, p.profile_url, p.org_id, g.name AS org_name,
            x.sent_at AS request_sent, x.sent_at AS last_sent
       FROM outreach x JOIN people p ON p.id = x.person_id JOIN orgs g ON g.id = p.org_id
-     WHERE x.channel = 'linkedin_connect_note' AND x.sent_at <= date('now', '-${INMAIL_WAIT_DAYS} days')
+     WHERE x.channel = 'linkedin_connect_note' AND x.sent_at <= date('now', 'localtime', '-${INMAIL_WAIT_DAYS} days')
        AND NOT EXISTS (SELECT 1 FROM outreach y WHERE y.person_id = p.id AND y.sent_at > x.sent_at)
        AND NOT EXISTS (SELECT 1 FROM responses r JOIN outreach z ON z.id = r.outreach_id WHERE z.person_id = p.id)
        AND NOT EXISTS (SELECT 1 FROM do_not_contact n WHERE n.person_id = p.id OR n.org_id = p.org_id)
-       AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now'))
+       AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.person_id = p.id AND h.release_after > date('now', 'localtime'))
        AND COALESCE((SELECT v.verdict FROM verdicts v WHERE v.person_id = p.id ORDER BY v.id DESC LIMIT 1), '') <> 'skip'
      GROUP BY p.id`).all();
   const rating = db.prepare(`SELECT compelling FROM judgments WHERE person_id = ?
@@ -1778,7 +1852,7 @@ ${eventsTable(rows, { when: 'Request sent' , first: (r) => r.request_sent })}
 // still ahead. On All prospects and Ready, the pages he opens (he never opens Sent).
 const QUIET_DAYS = 14;
 
-export function goneQuiet(db, today = new Date().toISOString().slice(0, 10)) {
+export function goneQuiet(db, today = localDate()) {
   const cut = new Date(Date.parse(today) - QUIET_DAYS * 86400000).toISOString().slice(0, 10);
   const yes = db.prepare(`
     SELECT x.person_id, r.responded_at, r.outcome, x.id AS outreach_id
@@ -1834,7 +1908,7 @@ const COMMENT_WINDOW_DAYS = COMMENT_WINDOW;
 
 function commentsPanel(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'").get()) return '';
-  const since = new Date(Date.now() - COMMENT_WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - COMMENT_WINDOW_DAYS * 86400000));
   const open = db.prepare(`
     SELECT c.*, p.name, p.title, p.profile_url, g.name AS org_name,
            (SELECT j.compelling FROM judgments j WHERE j.person_id = c.person_id
@@ -2167,7 +2241,7 @@ function readyPage(db, d, cfg) {
     <input type="hidden" name="channel" value="linkedin_inmail"><input type="hidden" name="back" value="">
     LinkedIn shows <input name="credits" size="3" inputmode="numeric" value="${esc(bal.get('linkedin_inmail')?.credits ?? '')}">
     InMail credits <button type="submit">Update</button></form>`;
-  const intro = `<section class="panel"><h2>Ready to write</h2>
+  const intro = `<section class="panel" id="ready-intro"><h2>Ready to write</h2>
 <p class="lead">Rated 1 to 5 from your own past decisions, not from the ranking formula; each
 person three times, and <b>±</b> means the runs disagreed by two or more. The page shows
 everyone the judge rates 3 or more, in the order of whichever of the judge and the ranking
@@ -2316,7 +2390,7 @@ ${balanceForm}</section>`;
   const readyNote = (p) => {
     const latest = draftsOf?.get(p.person_id)?.[0] ?? null;
     const { email, email_guess: guess } = db.prepare('SELECT email, email_guess FROM people WHERE id = ?').get(p.person_id) ?? {};
-    return noteBox(p, latest, { channel: noteDefault(pFull(p), d), email, guess });
+    return noteBox(p, latest, { channel: reachDefault(pFull(p), d), email, guess });
   };
   // THE SAME FILTER ATTRIBUTES AS ON ALL PROSPECTS, so a target, offer or
   // geography chip narrows the day's cards in place.
@@ -2686,7 +2760,7 @@ function askedToPaste(db) {
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_asks'`).get()) return new Map();
   // A paste-hold (lead paste-hold) takes them off this list too until it ends.
   const held = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_holds'`).get()
-    ? `AND a.person_id NOT IN (SELECT person_id FROM paste_holds WHERE until > date('now'))` : '';
+    ? `AND a.person_id NOT IN (SELECT person_id FROM paste_holds WHERE until > date('now', 'localtime'))` : '';
   const rows = db.prepare(`SELECT a.person_id FROM paste_asks a
       WHERE NOT EXISTS (SELECT 1 FROM evidence e WHERE e.person_id = a.person_id
                           AND e.kind = 'operator_profile' AND e.retrieved_at >= a.asked_at)
@@ -2768,6 +2842,7 @@ document.addEventListener('click', (e) => {
   };
   const init = () => document.querySelectorAll('button.openall').forEach(refresh);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  document.addEventListener('lists-live', init);
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('button.openall');
     if (!btn) return;
@@ -2865,7 +2940,7 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   const item = (id, picked) => { const c = cardOf.get(id);
     return `<li>${pasteCardLink(c.p)} · ${c.rating}/5 · ${esc(c.p.title ?? '')}, ${esc(c.p.org_name ?? '')}${
       c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''} · <b>${esc(sendChannel(c.p, d))}</b>${picked ? ' · <i>your pick</i>' : ''}</li>`; };
-  return `<section class="panel"><h2>To write today: ${rows.length}</h2>
+  return `<section class="panel" id="ready-write"><h2>To write today: ${rows.length}</h2>
 <div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list and their profiles, each in its own tab">Open next 5 cards &amp; profiles</button></div>
 <p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days
 (or, with no LinkedIn profile, who has an address and was worked on then), not yet written to, one per firm, in the judge's order,
@@ -2891,13 +2966,13 @@ held back for thin evidence, in a seat that owns the work. Their cards are under
 <ol>${lifts.map((p) => `<li>${pasteCardLink(p)} · ${p.band.from}/5 ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}</li>`).join('')}</ol>` : '';
   if (askedHtml && !q.length && !lifts.length) {
-    return `<section class="panel"><h2>Profiles to paste today: ${askedList.length}</h2>${OPEN_ALL}${askedHtml}</section>`;
+    return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${askedList.length}</h2>${OPEN_ALL}${askedHtml}</section>`;
   }
   if (!q.length && !lifts.length) {
-    return '<section class="panel"><h2>Profiles to paste</h2><p class="lead">None. Everyone rated 3+ '
+    return '<section class="panel" id="ready-paste"><h2>Profiles to paste</h2><p class="lead">None. Everyone rated 3+ '
       + `has a profile on file. The morning run adds new people; check back after it.</p><p>${MORE_TO_PASTE}</p></section>`;
   }
-  return `<section class="panel"><h2>Profiles to paste today: ${askedList.length + q.length + lifts.length}</h2>${OPEN_ALL}${askedHtml}
+  return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${askedList.length + q.length + lifts.length}</h2>${OPEN_ALL}${askedHtml}
 <p class="lead">The strongest rated 3+ with no profile on file, one per firm. A pasted profile gets
 them judged again; drafting is yours, from their card. Those marked <i>settle the seat</i> were rated on a title alone, or on a
 seat the judge doubts owns the work: the profile decides whether they are the right person.</p>
@@ -3129,6 +3204,13 @@ function glanceBox(draft) {
 // the channel while composing anyway. A 1st-degree contact cannot be sent a
 // request, so theirs opens on a message. The reach advice beside the box is
 // unchanged and still says when email or an InMail is the better way in.
+// THE NOTE BOX OPENS ON THE CHANNEL THE CARD'S "Reach by" LINE NAMES (2026-12-07,
+// the operator): a card that said "Reach by: email" opened its Draft on a
+// connection note. The first reach option is the rule's pick; noteDefault is the
+// fallback when no option names a channel.
+function reachDefault(p, d = null) {
+  return reachOptions(p, d).find((x) => x.channel)?.channel ?? noteDefault(p, d);
+}
 function noteDefault(p, d = null) {
   if (String(p?.degree ?? '') === '1') return 'linkedin_message';
   return inmailTrial(p, d) ? 'linkedin_inmail' : 'linkedin_connect_note';
@@ -3616,7 +3698,7 @@ function cards(list, cfg, d) {
           <span class="dim">${checkLabel(g)}</span></li>`).join('')}</ul></div>` : ''}
       ${backstoryPanel(p, d)}
       ${reachLine(p, d)}
-      ${noteBox(p, (d.backstory ?? d).draftsByPerson?.get(p.person_id)?.[0] ?? null, { channel: noteDefault(p, d) })}
+      ${noteBox(p, (d.backstory ?? d).draftsByPerson?.get(p.person_id)?.[0] ?? null, { channel: reachDefault(p, d) })}
     </article>`;
   }).join('');
 }
@@ -3626,8 +3708,39 @@ const triggerCallout = (d) => d.signals === 0 ? `<p class="callout"><b>Read ever
 trigger, so nothing distinguishes a firm worth contacting today from one worth contacting in
 March. Ordering is fit and reachability only.</p>` : '';
 
-function buildAll(db, cfg, targeting) {
+// CARDS, LIVE (2026-12-07, the operator: "pasting is way too slow ... pivot to
+// the new dashboard"). Every page used to be rebuilt after each paste, send and
+// verdict, minutes each time. Now the server asks for just the cards that
+// changed (`node src/dash.mjs --cards a,b`) and the page swaps them in: the
+// Ready card (r-), the main-list card (p-) and Ready's three count panels,
+// rendered by the same code as the full build. A card that has left a list
+// comes back null, and the page marks it moved.
+function cardsFor(db, d, cfg, ids) {
+  const ready = readyPage(db, d, cfg);
+  const cut = (html, open) => {
+    const i = html.indexOf(open);
+    if (i < 0) return null;
+    const j = html.indexOf('</article>', i);
+    return j < 0 ? null : html.slice(i, j + '</article>'.length);
+  };
+  const pool = new Map();
+  for (const p of [...d.inFlight, ...d.writable, ...d.blocked, ...(d.noAuthority ?? [])]) {
+    if (!pool.has(p.person_id)) pool.set(p.person_id, p);
+  }
+  const cardsOut = {};
+  for (const id of ids) {
+    cardsOut[id] = { r: cut(ready, `<article class="card" id="r-${esc(id)}"`),
+      p: pool.has(id) ? cards([pool.get(id)], cfg, d) : null };
+  }
+  const section = (key) => ready.match(new RegExp(`<section class="panel" id="${key}">[\\s\\S]*?</section>`))?.[0] ?? '';
+  return { cards: cardsOut,
+    panels: Object.fromEntries(['ready-intro', 'ready-write', 'ready-paste'].map((k) => [k, section(k)])) };
+}
+
+function buildAll(db, cfg, targeting, only = null) {
+  tick('start');
   const d = collect(db, cfg, targeting);
+  tick('collect');
   mkdirSync(OUT_DIR, { recursive: true });
 
   // THE SECTOR COLUMN IS THE REDESIGN'S TARGETS (2026-09-27), from business.yml.
@@ -3698,7 +3811,7 @@ function buildAll(db, cfg, targeting) {
   const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const paidCol = db.prepare(`SELECT 1 FROM pragma_table_info('outreach') WHERE name = 'credit_spent'`).get();
   const sentWeek = db.prepare(`SELECT COUNT(*) FROM outreach WHERE channel = 'linkedin_inmail' AND sent_at >= ?
-      ${paidCol ? 'AND COALESCE(credit_spent, 1) = 1' : ''}`).pluck().get(monday.toISOString().slice(0, 10));
+      ${paidCol ? 'AND COALESCE(credit_spent, 1) = 1' : ''}`).pluck().get(localDate(monday));
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const weeksLeft = Math.max(1, Math.ceil((monthEnd - now.getDate() + 1) / 7));
   d.trialWeekLeft = d.inmailLeft == null ? 0
@@ -3971,8 +4084,10 @@ function buildAll(db, cfg, targeting) {
     TARGET_ACCEPT = m; }
   { const today = new Date().toLocaleDateString('en-CA');
     FOLLOWUP_DUE = acceptedRows(db).filter((r) => String(r.accepted_at).slice(0, 10) < today).length; }
+  tick('context (judged, tried, firms, axisStats)');
   const EVENTS = eventsSinceAccept(db);
   FOLLOWUP_EVENTS = EVENTS.filter((r) => r.worth).length;
+  if (only) return cardsFor(db, d, cfg, only);
   const pageOf = (id) => pages.find((x) => x.id === id);
   const readyBody = readyPage(db, d, cfg);
   write(pageOf('ready'), 'Ready', goneQuietPanel(db) + commentsPanel(db) + readyBody, undefined, false,
@@ -5070,7 +5185,15 @@ const db = openDb();
 }
 const cfg = loadConfig();
 const targeting = loadTargeting(cfg);
-const written = buildAll(db, cfg, targeting);
-db.close();
-console.log(`wrote ${written.length} pages to data/dash/`);
-if (process.argv.includes('--open')) execFile('open', [written[0]]);
+const cardsArg = process.argv.indexOf('--cards');
+if (cardsArg > 0) {
+  // JSON on stdout for the inbox server; nothing is written to disk.
+  const ids = String(process.argv[cardsArg + 1] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  process.stdout.write(JSON.stringify(buildAll(db, cfg, targeting, ids)));
+  db.close();
+} else {
+  const written = buildAll(db, cfg, targeting);
+  db.close();
+  console.log(`wrote ${written.length} pages to data/dash/`);
+  if (process.argv.includes('--open')) execFile('open', [written[0]]);
+}

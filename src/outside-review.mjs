@@ -30,6 +30,7 @@ import { loadConfig } from './config.mjs';
 import { complete, promptBody } from './models.mjs';
 import { ratingOf } from './measures.mjs';
 import { heading, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/outside-review.md';
@@ -132,16 +133,16 @@ function discoveryNumbers(db) {
     table(rows(`SELECT COALESCE(NULLIF(l.target, ''), '(no target)') target, COUNT(*) judged,
         SUM(l.compelling >= 3) rated_3plus, SUM(l.compelling >= 4) rated_4_5
        FROM ${latest} l JOIN ${firstJudged} f USING (person_id)
-      WHERE f.t >= date('now', '-30 days') GROUP BY 1 ORDER BY 2 DESC`)),
+      WHERE f.t >= date('now', 'localtime', '-30 days') GROUP BY 1 ORDER BY 2 DESC`)),
     '\n### The same people by target and by the source that first found them',
     table(rows(`SELECT COALESCE(NULLIF(l.target, ''), '(no target)') target, ${source} source, COUNT(*) judged,
         SUM(l.compelling >= 4) rated_4_5
        FROM ${latest} l JOIN ${firstJudged} f USING (person_id)
-      WHERE f.t >= date('now', '-30 days') GROUP BY 1, 2 HAVING COUNT(*) >= 3 ORDER BY 1, 3 DESC`)),
+      WHERE f.t >= date('now', 'localtime', '-30 days') GROUP BY 1, 2 HAVING COUNT(*) >= 3 ORDER BY 1, 3 DESC`)),
     '\n### Connection requests at least 14 days old, by target of the person (accepted)',
     table(rows(`SELECT COALESCE(NULLIF(l.target, ''), '(no target)') target, COUNT(*) sent, SUM(${accepted}) accepted
        FROM outreach x JOIN ${latest} l ON l.person_id = x.person_id
-      WHERE x.channel = 'linkedin_connect_note' AND x.sent_at <= date('now', '-14 days')
+      WHERE x.channel = 'linkedin_connect_note' AND x.sent_at <= date('now', 'localtime', '-14 days')
       GROUP BY 1 ORDER BY 2 DESC`)),
     '\n### Everyone ever judged, by industry of the firm',
     table(rows(`SELECT COALESCE(g.segment, '(unlabelled)') industry, COUNT(*) judged, SUM(l.compelling >= 3) rated_3plus,
@@ -159,7 +160,7 @@ function discoveryNumbers(db) {
 const DRAFTING = /\/(draft|grade|comment|followup|revise|voice|note|investor|outside-review)/;
 
 function packet(db, days, focus = null) {
-  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - days * 864e5));
   const docs = ['README.md', ...files('docs', '.md').filter((f) => !f.includes('/private/') && !f.includes('/writeups/'))];
   const prompts = files('prompts', '.md').filter((f) => !f.endsWith('.example.md') && !f.includes('outside-review')
     && (focus !== 'discovery' || !DRAFTING.test(f)));
@@ -167,7 +168,7 @@ function packet(db, days, focus = null) {
     const config = files('config', '.yml').filter((f) => !f.endsWith('.example.yml') && !f.endsWith('sectors.yml'));
     const part = (title, list, body) => `\n\n# ${title}\n\n${list.map((f) => `## ${f}\n\n${body(f)}`).join('\n\n')}`;
     return scrub([
-      `# Packet for an outside review of discovery, ${new Date().toISOString().slice(0, 10)}`,
+      `# Packet for an outside review of discovery, ${localDate()}`,
       part('Docs', docs, read),
       part('Discovery prompts', prompts, read),
       part('Configuration (the operator\'s own)', config, read),
@@ -181,7 +182,7 @@ function packet(db, days, focus = null) {
   const src = files('src', '.mjs');
   const part = (title, list, body) => `\n\n# ${title}\n\n${list.map((f) => `## ${f}\n\n${body(f)}`).join('\n\n')}`;
   return scrub([
-    `# Packet for outside review, ${new Date().toISOString().slice(0, 10)}`,
+    `# Packet for outside review, ${localDate()}`,
     part('Docs', docs, read),
     part('Prompts', prompts, read),
     part('Configuration (the operator\'s own)', config, read),
@@ -199,7 +200,7 @@ async function main() {
   const focus = arg('focus', null);
   const prompt = focus === 'discovery' ? PROMPT_DISCOVERY : PROMPT;
   const text = packet(db, days, focus);
-  const stamp = `${new Date().toISOString().slice(0, 10)}${focus ? `-${focus}` : ''}`;
+  const stamp = `${localDate()}${focus ? `-${focus}` : ''}`;
   const dir = resolve(ROOT, 'data/reviews');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${stamp}-packet.md`), text);

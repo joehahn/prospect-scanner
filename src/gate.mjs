@@ -59,6 +59,7 @@ function sizeBand(ctx) {
   return base;
 }
 import { table, heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const MONTH_MS = 30 * 86_400_000;
 
@@ -590,7 +591,7 @@ function main() {
   const cfg = loadConfig();
   const db = openDb();
   const runId = startRun(db, 'gate');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const orgs = args.org && args.org !== true
     ? db.prepare('SELECT * FROM orgs WHERE id = ?').all(String(args.org))

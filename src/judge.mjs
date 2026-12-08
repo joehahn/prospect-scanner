@@ -70,6 +70,7 @@ import { isOpenRouter } from './openrouter.mjs';
 import { heading, bold, dim, truncate } from './report.mjs';
 import { retense } from './events.mjs';
 import { features, similarity } from './similar.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/judge.md';
@@ -116,7 +117,7 @@ function pastDecisions(db) {
     // cut most people it saw. The accept carries forward past a later
     // follow-up that drew nothing, as a reply does.
     const accepted = o.status === 'accepted' || Boolean(prev?.accepted);
-    const quiet = !repliedHere && String(o.at) < new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const quiet = !repliedHere && String(o.at) < localDate(new Date(Date.now() - 30 * 864e5));
     out.set(o.person_id, { person_id: o.person_id, decision: 'write', at: o.at, replied: repliedHere, accepted,
       strength: repliedHere ? 'wrote, and got a reply'
         : accepted ? 'wrote, accepted the connection, no reply yet'
@@ -199,7 +200,7 @@ function timing(db, f) {
       const at = talkDate(e.claim);
       const event = String(e.claim).match(/ at (.+?) \(/)?.[1] ?? 'a conference';
       // The tense carries the direction: the stored text is read back as "N days since/until".
-      return { at, what: `${at > new Date().toISOString().slice(0, 10) ? 'speaks' : 'spoke'} at ${event}`.slice(0, 80) };
+      return { at, what: `${at > localDate() ? 'speaks' : 'spoke'} at ${event}`.slice(0, 80) };
     })
     .filter((x) => x.at);
   const days = (at) => Math.round(Math.abs(Date.now() - Date.parse(at)) / DAY_MS);
@@ -446,7 +447,7 @@ function line(j) {
  * ran the queue dry after 78 people with the blind test barely started.
  */
 function queueIds(db, limit) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   return db.prepare(`
     WITH latest AS (SELECT * FROM person_scores s
                      WHERE id = (SELECT MAX(id) FROM person_scores x WHERE x.person_id = s.person_id))

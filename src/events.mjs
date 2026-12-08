@@ -37,6 +37,7 @@ import { loadConfig } from './config.mjs';
 import { complete, promptBody } from './models.mjs';
 import { heading, bold, dim } from './report.mjs';
 import { looksPublic } from './public-body.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const JUDGE_PROMPT = 'prompts/judge-session.md';
@@ -528,7 +529,7 @@ export function signalDay(r, today) {
 }
 
 export async function loadSpeakers(db, runId, all, { model, judge = true, source = 'conference_agendas' } = {}) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   all = all.map((r) => ({ ...r, session_date: sessionDayInEvent(r.session_date, r.when) }));
   let spent = 0;
   const firms = [...new Set(all.map((r) => r.firm))];
@@ -660,7 +661,7 @@ async function main() {
   const cfg = await loadConfig();
   const year = String(args.year ?? new Date().getFullYear());
   const model = cfg.runtime?.models?.default ?? cfg.models?.default;   // from runtime.yml
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const mech = (cfg.mechanisms ?? []).find((m) => m.id === 'conference_agendas');
   if (!mech) throw new Error('no `conference_agendas` mechanism in config/discovery.yml');

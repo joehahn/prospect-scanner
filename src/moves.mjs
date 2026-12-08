@@ -39,6 +39,7 @@ import { complete } from './models.mjs';
 import { getJson } from './sources/http.mjs';
 import { fetchPage } from './sources/web.mjs';
 import { table, heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/extract-move.md';
@@ -148,7 +149,7 @@ async function main() {
   if (conf.enabled === false) throw new Error('sources.moves.enabled is false in runtime.yml');
 
   const since = typeof args.since === 'string' ? args.since
-    : new Date(Date.now() - conf.lookback_days * DAY_MS).toISOString().slice(0, 10);
+    : localDate(new Date(Date.now() - conf.lookback_days * DAY_MS));
   const max = Number(args.max ?? conf.max_articles);
   const feeds = conf.feeds.filter((f) => !args.feed || f.id === args.feed);
   if (!feeds.length) throw new Error(`no feed "${args.feed}"; have: ${conf.feeds.map((f) => f.id).join(', ')}`);
@@ -220,7 +221,7 @@ async function main() {
   const getPerson = db.prepare('SELECT id, org_id FROM people WHERE id = ?');
   const insPerson = db.prepare(`INSERT INTO people (id, org_id, name, title, notes) VALUES (?, ?, ?, ?, ?)`);
   const decayDays = cfg.triggers.find((t) => t.id === TRIGGER)?.decay_days ?? 180;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const stamp = new Date().toISOString();
 
   const rows = [];

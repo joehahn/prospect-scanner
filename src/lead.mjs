@@ -79,6 +79,14 @@
 //                              public companies whose 8-K says they just completed an
 //                              acquisition (Item 2.01), in the revenue band: filed as
 //                              firms with a dated capital_event, then vetted like any other
+//   npm run lead -- awards     [--days 7] [--limit 40] [--dry]
+//                              federal research grants and contracts that just started
+//                              (NSF, USAspending), in the scope set in config: the
+//                              recipient filed with a dated contract_award_won, and the
+//                              NSF principal investigator as a person
+//   npm run lead -- sam        [--limit 10] [--dry]
+//                              award firms with no website: the website and named
+//                              contacts from their SAM.gov registration (SAM_API_KEY)
 //   npm run lead -- banks      --thesis <id> --state "Texas" [--min 2] [--max 25] [--dry]
 //                              Every FDIC-insured bank in an asset band, from the
 //                              quarterly regulatory filing. Enumerates by SIZE; the
@@ -109,7 +117,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, startRun, finishRun, slugify } from './db.mjs';
-import { distinctWords, otherOrgInTitle } from './org-match.mjs';
+import { distinctWords, otherOrgInTitle, orgIdFor } from './org-match.mjs';
 import { ensureBoardSeats, roleWords } from './boards.mjs';
 import { nameParts as personName, pageNames, samePersonOnFile } from './people-match.mjs';
 import { nameParts } from './address-name.mjs';
@@ -122,6 +130,7 @@ import { hiringQuote, capabilityTerms } from './hiring.mjs';
 import { fieldsNear } from './paste-match.mjs';
 import { regionOf } from './region.mjs';
 import { notThisPerson, withoutMessaging, headerName, nameKey, sameName, slugFits } from './profile-identity.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const EXTRACT_PROMPT = 'prompts/extract-profile.md';
@@ -277,7 +286,7 @@ function parseArgs(argv) {
 }
 
 const num = (v) => (v === undefined ? null : Number(String(v).replace(/[_,]/g, '')));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDate();
 
 function requireArg(args, key, cmd) {
   if (!args[key] || args[key] === true) throw new Error(`${cmd} needs --${key}`);
@@ -381,7 +390,7 @@ function move(db, args) {
   const fromName = from?.name ?? person.org_id;
   const since = args.since && args.since !== true ? String(args.since) : null;
   const title = args.title && args.title !== true ? String(args.title) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   if (args.dry) {
     console.log(`would move ${bold(person.name)}: ${fromName} -> ${dest.name}`
@@ -969,7 +978,7 @@ async function extractProfile(db, cfg, person, body, url, args) {
       // experience section came back with in_seat_since wrong by 31 and 33
       // months -- both reading as years in seat when both were weeks, which
       // switched off the router cap for the one kind of person it exists for.
-      `TODAY'S DATE IS ${new Date().toISOString().slice(0, 10)}. Relative dates on the ` +
+      `TODAY'S DATE IS ${localDate()}. Relative dates on the ` +
       'page ("1mo", "6 months ago", "2w") are relative to today; resolve them against it.\n\n' +
       `PROFILE AS PASTED:\n${body.slice(0, 40_000)}` }],
   });
@@ -1115,7 +1124,7 @@ async function extractProfile(db, cfg, person, body, url, args) {
     .filter((r) => r.company && r.role);
   ensureBoardSeats(db);
   db.prepare('DELETE FROM board_seats WHERE person_id = ? AND source_url = ?').run(person.id, url);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   for (const r of roles) {
     db.prepare(`INSERT OR REPLACE INTO board_seats (person_id, company, status, source_url, first_seen, role)
         VALUES (?, ?, ?, ?, COALESCE((SELECT first_seen FROM board_seats WHERE person_id = ? AND company = ?), ?), ?)`)
@@ -2470,8 +2479,8 @@ async function edgar(db, cfg, args) {
   const ua = cfg.sources?.sec_edgar?.user_agent;
   if (!cfg.sources?.sec_edgar?.enabled) throw new Error('sources.sec_edgar.enabled is false in config/runtime.yml');
   const days = num(args.days) ?? 4;
-  const end = new Date().toISOString().slice(0, 10);
-  const start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const end = localDate();
+  const start = localDate(new Date(Date.now() - days * 864e5));
   const floor = cfg.icp?.revenue_floor_usd ?? 5e7;
   const ceiling = cfg.icp?.revenue_ceiling_usd ?? 3e9;
   const targeting = loadTargetingSafe(cfg);
@@ -2608,6 +2617,213 @@ async function edgarAppointments(db, cfg, args, { ua, start, end, floor, ceiling
   }
   if (runId) finishRun(db, runId, { cost_usd: cost });
   console.log(dim(`\n${named} officer(s) named${args.dry ? ' (DRY RUN, nothing written)' : ''} · reader $${cost.toFixed(3)}.`));
+}
+
+/**
+ * TEAMS THAT JUST WON A RESEARCH AWARD (2026-12-07), from NSF's award API and
+ * USAspending (src/sources/awards.mjs). A grant or research contract is money
+ * that must be spent on a deadline, usually by a small team. Config, not code,
+ * says what counts (sources.awards in runtime.yml): the keywords, the dollar
+ * floors, and a plain statement of scope the reader checks the work against.
+ * Filters, in order of cost:
+ *   1. the APIs' own fields: started within --days, above the floor, US;
+ *   2. an award already on file is not read again;
+ *   3. a cheap reader (prompts/read-award.md): in scope, not classified, not a
+ *      large prime, and not one investigator's grant that pays for students.
+ * Survivors: the recipient is filed (no `kind` until vetted, as SEC firms are),
+ * with a contract_award_won signal dated to the start and the award as its
+ * evidence; an NSF award's principal investigator is filed as the person.
+ */
+async function awards(db, cfg, args) {
+  const { nsfAwards, usaspendingAwards } = await import('./sources/awards.mjs');
+  const c = cfg.sources?.awards;
+  if (!c?.enabled) throw new Error('sources.awards.enabled is false or missing in config/runtime.yml');
+  if (!c.scope || !(c.keywords ?? []).length) throw new Error('sources.awards needs scope and keywords in config/runtime.yml');
+  const days = num(args.days) ?? 7;
+  const limit = num(args.limit) ?? 40;
+  const since = localDate(new Date(Date.now() - days * 864e5));
+  const floorUni = c.min_usd_university ?? 1e6;
+  const floorAny = Math.min(floorUni, c.min_usd_business ?? 25e4);
+  const skip = c.exclude ? new RegExp(c.exclude, 'i') : null;
+
+  // USAspending lags: agencies report an award weeks after it starts, and a
+  // contract's description is a line, so topic words rarely match it. It gets
+  // a longer lookback and its own terms (SBIR, STTR); NSF has the abstracts.
+  const usaSince = new Date(Date.now() - (num(args['usa-days']) ?? c.usaspending_days ?? 45) * 864e5).toISOString().slice(0, 10);
+  const pulls = [...c.keywords.map((k) => [nsfAwards, k, since]),
+    ...(c.usaspending_keywords ?? ['SBIR', 'STTR']).map((k) => [usaspendingAwards, k, usaSince])];
+  const found = new Map();
+  for (const [fetcher, k, from] of pulls) {
+    try {
+      for (const a of await fetcher(k, from, { minUsd: floorAny })) if (!found.has(a.id)) found.set(a.id, a);
+    } catch (e) { console.log(dim(`  ${fetcher.name} "${k}": ${String(e.message).slice(0, 100)}`)); }
+  }
+  // A university's award under its floor is dropped before anyone reads it.
+  const uni = /universit|college|regents|institute of technology|research foundation|board of trustees|\bsuny\b/i;
+  const onFile = new Set(db.prepare(`SELECT source_url FROM evidence WHERE kind = 'contract_award'`).all().map((r) => r.source_url));
+  const fresh = [...found.values()].filter((a) => /^[A-Z]{2}$/.test(String(a.state ?? ''))
+    && !onFile.has(a.url) && !(skip && skip.test(`${a.recipient} ${a.title} ${a.text}`))
+    && !(uni.test(a.recipient) && a.usd < floorUni))
+    .sort((x, y) => y.usd - x.usd);
+  console.log(heading(`Research awards started ${since} or later`));
+  console.log(dim(`${found.size} award(s) matched the keywords; ${fresh.length} new, US and not excluded; reading up to ${limit}.`));
+
+  const SCHEMA = { type: 'object', additionalProperties: false,
+    required: ['recipient_type', 'in_scope', 'team_scale', 'clearance_likely', 'what', 'claim'],
+    properties: { recipient_type: { type: 'string', enum: ['small_business', 'university', 'large_firm', 'nonprofit', 'government', 'other'] },
+      in_scope: { type: 'boolean' }, team_scale: { type: 'string', enum: ['center', 'project', 'single_pi', 'unclear'] },
+      clearance_likely: { type: 'boolean' }, what: { type: 'string' }, claim: { type: 'string' } } };
+  const runId = args.dry ? null : startRun(db, 'awards', { model: cfg.models.cheap, notes: `${since}.., ${fresh.length} new` });
+  const targeting = loadTargetingSafe(cfg);
+  const insEv = db.prepare(`INSERT INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance)
+    VALUES (?, ?, 'contract_award', ?, ?, ?, 'retrieved')
+    ON CONFLICT(org_id, kind, source_url, claim) DO UPDATE SET retrieved_at = excluded.retrieved_at RETURNING id`);
+  const insSig = db.prepare(`INSERT INTO signals (org_id, trigger_id, detected_at, decays_at, weight, evidence_id)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(org_id, trigger_id, evidence_id) DO NOTHING`);
+  const trig = cfg.triggers.find((t) => t.id === 'contract_award_won');
+  const plus = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  // The APIs shout ("UNIVERSITY OF X", "ACME LLC"); file names as people write them.
+  const SMALL = new Set(['of', 'at', 'and', 'the', 'for', 'in', 'on']);
+  const titleCase = (s) => String(s).toLowerCase().replace(/[a-z][a-z']*/g, (w, i) =>
+    (i > 0 && SMALL.has(w) ? w : ['llc', 'suny', 'usa'].includes(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)));
+  let filed = 0, people = 0, cost = 0;
+  for (const a of fresh.slice(0, limit)) {
+    let r;
+    try {
+      r = await complete(db, runId, { model: cfg.models.cheap, maxTokens: 800, thinking: false, effort: 'low',
+        schema: SCHEMA, system: promptBody('prompts/read-award.md'),
+        messages: [{ role: 'user', content: `Operator's scope: ${c.scope}\n\nRecipient: ${a.recipient}\nFunder: ${a.agency}`
+          + `\nProgram: ${a.program ?? ''}\nAmount: $${Math.round(a.usd).toLocaleString('en-US')}\nStart: ${a.start ?? ''}  End: ${a.end ?? ''}`
+          + `\nTitle: ${a.title}\n\n${String(a.text).slice(0, 5000)}` }] });
+    } catch (e) { console.log(dim(`  skipped ${a.recipient}: ${String(e.message).slice(0, 100)}`)); continue; }
+    cost += r.cost_usd ?? 0;
+    const d = r.data ?? {};
+    const floor = d.recipient_type === 'university' ? floorUni : floorAny;
+    const why = !d.in_scope ? 'out of scope' : d.clearance_likely ? 'clearance' : d.recipient_type === 'large_firm' ? 'large firm'
+      : d.recipient_type === 'government' ? 'government'
+      : d.team_scale === 'single_pi' && ['university', 'nonprofit'].includes(d.recipient_type) ? 'one investigator'
+      : a.usd < floor ? 'under the floor' : null;
+    console.log(`  ${why ? dim('skip') : bold('FILE')} ${titleCase(a.recipient)} · $${(a.usd / 1e6).toFixed(2)}M · ${a.source}`
+      + ` · ${d.recipient_type ?? '?'}/${d.team_scale ?? '?'}${why ? ` · ${why}` : ''} · ${d.what ?? ''}`);
+    if (why || args.dry) continue;
+    // AT A UNIVERSITY OR INSTITUTE THE BUYER IS THE FUNDED GROUP, not the
+    // institution (2026-12-07): filed under the whole university, the size
+    // gate killed an investigator for the university's 20,000 staff, and vet
+    // filed its president, its board and its Nobel laureates. The group is
+    // the investigator's, sized by its award, and carries the institution's name.
+    const groupOf = a.pi?.name && ['university', 'nonprofit'].includes(d.recipient_type);
+    const name = groupOf ? `${a.pi.name.trim()} group, ${titleCase(a.recipient)}` : titleCase(a.recipient);
+    const orgId = (groupOf ? null : orgIdFor(db, name, null)) ?? addOrg(db, cfg, targeting, {
+      name, id: slugify(name), hq: [a.city && titleCase(a.city), a.state].filter(Boolean).join(', '),
+      // The reader has already said what the recipient is, and every kept one
+      // is a buyer of the work: without a kind, rank skips the org and its
+      // investigator gets no card, and vet could not settle one for a
+      // university or a six-person firm on the first run (2026-12-07).
+      kind: 'end_client',
+      source: `Federal award: ${a.source} ${a.id}, started ${a.start}`, quiet: true });
+    // A FUNDED TEAM DOES THE WORK ITSELF (2026-12-07). The award pays its own
+    // researchers to do the in-scope work, so the firm counts as staffed and
+    // routes to the hourly pitch (hands on the funded work), not the fixed-price
+    // build that assumes nobody in-house; drafts refused "no OFFER" without it.
+    db.prepare(`UPDATE orgs SET staffs_capability = ? WHERE id = ?
+                  AND (staffs_capability IS NULL OR TRIM(staffs_capability) = '')`)
+      .run(`a federally funded research team doing the funded work itself (${a.source} ${a.id})`, orgId);
+    let pid = null;
+    if (a.pi?.name) {
+      const known = samePersonOnFile(db, { name: a.pi.name, title: 'Principal Investigator', orgId });
+      pid = known?.sameOrg ? known.id : slugify(a.pi.name);
+      if (!known?.sameOrg) {
+        if (db.prepare('SELECT 1 FROM people WHERE id = ?').get(pid)) pid = null;
+        else {
+          db.prepare('INSERT INTO people (id, org_id, name, title, email, notes) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(pid, orgId, a.pi.name.trim(), `Principal Investigator, ${truncate(String(a.title), 90)}`,
+              a.pi.email || null, `Named as PI on ${a.source} award ${a.id}, started ${a.start}: ${a.url}`);
+          people += 1;
+        }
+      }
+    }
+    const ev = insEv.get(orgId, pid, d.claim, a.url, new Date().toISOString());
+    // THE ABSTRACT TOO (2026-12-07). The one-line claim names the topic and not
+    // the aims, so a note could say only "your award" while the abstract said
+    // what the team will build, test and benchmark: the very piece a note offers
+    // to help with. Kept word for word, under the same source URL.
+    // An NSF grant found through USAspending carries only its terse description
+    // there; NSF's own API has the abstract (agency code 049 in the award id).
+    const nsfId = String(a.url ?? '').match(/ASST_NON_(\d+)_049/)?.[1];
+    if (nsfId && String(a.text ?? '').length < 400) {
+      try {
+        const r = await fetch(`https://api.nsf.gov/services/v1/awards/${nsfId}.json?printFields=abstractText`);
+        a.text = (await r.json())?.response?.award?.[0]?.abstractText ?? a.text;
+      } catch { /* keep the short description */ }
+    }
+    const abstract = String(a.text ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (abstract.length > 200) {
+      insEv.get(orgId, pid, `Award abstract (${a.source} ${a.id}): ${truncate(abstract, 2400)}`, a.url, new Date().toISOString());
+    }
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(a.start ?? '') ? a.start : localDate();
+    insSig.run(orgId, 'contract_award_won', at, plus(at, trig?.decay_days ?? 180), trig?.weight ?? 3, ev.id);
+    filed += 1;
+  }
+  if (runId) finishRun(db, runId, { cost_usd: cost });
+  console.log(dim(`\n${filed} award(s) filed, ${people} investigator(s) added${args.dry ? ' (DRY RUN, nothing written)' : ''} · reader $${cost.toFixed(3)}.`));
+}
+
+/**
+ * AWARD FIRMS WITH NO WEBSITE, PLACED FROM THEIR SAM.GOV REGISTRATION
+ * (2026-12-07, src/sources/sam.mjs). Every federal awardee registers there,
+ * stating its website and naming its business points of contact. A firm the
+ * award feed filed with no domain gets the registered one, so vet can read its
+ * site, and each named contact is filed as a person with the registration as
+ * evidence. The key allows few calls a day: each call is counted in `runs`
+ * (stage 'sam'), and the day's calls stop at sources.sam.daily_calls.
+ */
+async function sam(db, cfg, args) {
+  const { samEntity } = await import('./sources/sam.mjs');
+  const cap = num(args.limit) ?? cfg.sources?.sam?.daily_calls ?? 10;
+  const today = localDate();
+  const used = db.prepare(`SELECT COALESCE(SUM(n_in), 0) n FROM runs WHERE stage = 'sam' AND started_at >= ?`).get(today).n;
+  const left = Math.max(0, cap - used);
+  const todo = db.prepare(`SELECT id, name, hq FROM orgs WHERE source LIKE 'Federal award:%' AND name NOT LIKE '% group, %'
+    AND (domain IS NULL OR TRIM(domain) = '') AND id NOT IN (SELECT org_id FROM evidence WHERE kind = 'registration')
+    ORDER BY first_seen DESC`).all();
+  console.log(heading('SAM.gov registrations for award firms with no website'));
+  console.log(dim(`${todo.length} firm(s) waiting; ${used} of ${cap} calls used today, so up to ${left} now.`));
+  if (!left || !todo.length) return;
+  const runId = args.dry ? null : startRun(db, 'sam', { model: 'none', notes: today });
+  const insEv = db.prepare(`INSERT INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance)
+    VALUES (?, ?, 'registration', ?, ?, ?, 'retrieved') ON CONFLICT(org_id, kind, source_url, claim) DO NOTHING`);
+  let calls = 0, placed = 0, named = 0;
+  try {
+    for (const o of todo.slice(0, left)) {
+      const state = String(o.hq ?? '').match(/\b([A-Z]{2})$/)?.[1] ?? null;
+      calls += 1;
+      const e = await samEntity(process.env.SAM_API_KEY, o.name, state);
+      if (!e) {
+        console.log(dim(`  none  ${o.name}: no active registration under that name`));
+        if (!args.dry) insEv.run(o.id, null, 'No active SAM.gov registration found under this name.', `https://sam.gov/search/?keywords=${encodeURIComponent(o.name)}`, new Date().toISOString());
+        continue;
+      }
+      console.log(`  ${bold('found')} ${o.name} · ${e.domain ?? 'no website stated'} · ${e.people.map((p) => `${p.name}${p.title ? ` (${p.title})` : ''}`).join(', ') || 'no contacts named'}`);
+      if (args.dry) continue;
+      if (e.domain) { db.prepare('UPDATE orgs SET domain = ? WHERE id = ?').run(e.domain, o.id); placed += 1; }
+      insEv.run(o.id, null, `${e.legalName} is registered in SAM.gov (UEI ${e.uei})${e.domain ? ` with website ${e.domain}` : ''}.`, e.url, new Date().toISOString());
+      for (const p of e.people) {
+        const known = samePersonOnFile(db, { name: p.name, title: p.title ?? '', orgId: o.id });
+        if (known?.sameOrg) continue;
+        const pid = slugify(p.name);
+        if (db.prepare('SELECT 1 FROM people WHERE id = ?').get(pid)) continue;
+        db.prepare('INSERT INTO people (id, org_id, name, title, notes) VALUES (?, ?, ?, ?, ?)')
+          .run(pid, o.id, p.name, p.title, `Named as a business point of contact in ${e.legalName}'s SAM.gov registration: ${e.url}`);
+        insEv.run(o.id, pid, `${p.name} is named as a business point of contact${p.title ? `, ${p.title},` : ''} in ${e.legalName}'s SAM.gov registration.`, e.url, new Date().toISOString());
+        named += 1;
+      }
+    }
+  } catch (err) {
+    console.log(bold(`  stopped: ${err.message}`));
+  } finally {
+    if (runId) { db.prepare('UPDATE runs SET n_in = ? WHERE id = ?').run(calls, runId); finishRun(db, runId, { cost_usd: 0 }); }
+  }
+  console.log(dim(`\n${calls} call(s) · ${placed} website(s) found · ${named} contact(s) filed${args.dry ? ' (DRY RUN, nothing written)' : ''}. New sites are vetted next.`));
 }
 
 async function banks(db, cfg, args) {
@@ -2945,6 +3161,8 @@ async function main() {
       case 'addresses': await addresses(db, cfg, args); break;
       case 'banks':     await banks(db, cfg, args); break;
       case 'edgar':     await edgar(db, cfg, args); break;
+      case 'awards':    await awards(db, cfg, args); break;
+      case 'sam':       await sam(db, cfg, args); break;
       case 'bank-efficiency': await bankEfficiency(db, cfg, args); break;
       case 'domains':   await domains(db, cfg, args); break;
       case 'sent':       sent(db, cfg, args); break;
@@ -2964,7 +3182,9 @@ async function main() {
     // Rebuild only for the verbs that alter a card. `vet`, `domains` and the
     // sweeps are bulk stages the operator runs deliberately and follows with
     // rank; rebuilding mid-sweep would be noise.
-    if (['paste', 'sent', 'move', 'unsend', 'reply', 'add-person', 'paste-ask', 'paste-hold', 'write-queue'].includes(cmd)
+    // Not after paste, sent or reply (2026-12-07): those change cards, and the
+    // pages read changed cards live from the inbox server.
+    if (['move', 'unsend', 'add-person', 'paste-ask', 'paste-hold', 'write-queue'].includes(cmd)
         && !args['no-dash']) {
       try {
         const { execFileSync } = await import('node:child_process');

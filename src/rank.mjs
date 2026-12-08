@@ -20,6 +20,7 @@ import { loadConfig, buyer as resolveBuyer, packageForBuyer, buyerForOrg, capabi
 import { loadTargeting, matchPersona } from './targeting.mjs';
 import { historyFor, classify } from './suppression.mjs';
 import { table, heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const DAY_MS = 86_400_000;
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -964,7 +965,7 @@ function main() {
   const db = openDb();
   const runId = startRun(db, 'rank');
   const now = Date.now();
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDate(new Date(now));
 
   const live = targeting.live.filter((v) =>
     !args.vertical || args.vertical === true || v.id === args.vertical);

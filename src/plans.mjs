@@ -42,6 +42,7 @@ import { ratingOf } from './measures.mjs';
 import { heading, bold, dim, truncate } from './report.mjs';
 import { getJson } from './sources/http.mjs';
 import { extractText } from './sources/web.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/read-plan.md';
@@ -97,7 +98,7 @@ export function planDate(s) {
  * nine plans with verified AI lines, a state cyber agency's among them, gave
  * only their years and fired nothing.
  */
-export function coversDate(covers, today = new Date().toISOString().slice(0, 10)) {
+export function coversDate(covers, today = localDate()) {
   const ys = [...String(covers ?? '').matchAll(/(?:FY\s*)?(\d{4}|\d{2})(?!\d)/gi)]
     .map((m) => Number(m[1].length === 2 ? `20${m[1]}` : m[1])).filter((y) => y >= 2000 && y < 2100);
   if (!ys.length) return null;
@@ -154,7 +155,7 @@ async function main() {
     const rows = db.prepare(`SELECT p.id pid, p.org_id FROM people p JOIN orgs o ON o.id = p.org_id
         WHERE o.kind = 'public_body'
           AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.org_id = o.id AND s.retracted_at IS NULL
-                          AND (s.decays_at IS NULL OR s.decays_at >= date('now')))
+                          AND (s.decays_at IS NULL OR s.decays_at >= date('now', 'localtime')))
           AND NOT EXISTS (SELECT 1 FROM plan_reads r WHERE r.org_id = o.id AND r.checked_at >= datetime('now', '-90 days'))
           AND NOT EXISTS (SELECT 1 FROM outreach x WHERE x.person_id = p.id)
           AND COALESCE((SELECT v.verdict FROM verdicts v WHERE v.person_id = p.id ORDER BY v.id DESC LIMIT 1), '') <> 'skip'

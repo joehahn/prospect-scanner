@@ -15,6 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 import { isOpenRouter, chat, parseJson, checkSchema } from './openrouter.mjs';
+import { localDate } from './dates.mjs';
 
 // Not every model takes every parameter, and sending one that a model does not
 // support is a 400, not a graceful degradation. `claude-haiku-4-5` rejects both
@@ -82,7 +83,7 @@ export function knownModels() {
 }
 
 /** Price for one call. Unknown models cost null rather than 0 — a silent zero would corrupt the study. */
-export function priceOf(model, usage, onDate = new Date().toISOString().slice(0, 10)) {
+export function priceOf(model, usage, onDate = localDate()) {
   const p = PRICING[model];
   if (!p) return null;
   const rate = p.intro && onDate <= p.intro_until ? p.intro : p;

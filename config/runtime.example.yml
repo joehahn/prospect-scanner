@@ -111,6 +111,20 @@ sources:
     # Item 5.02 (new officers): keep only titles matching this pattern, case-insensitive.
     # Unset: every newly appointed officer.
     # appointment_titles: "operat|financ|technolog"
+  # Federal research awards that just started (`npm run lead -- awards`), from
+  # NSF's award API and USAspending. `scope` is what your firm can do, in plain
+  # words; a cheap reader keeps awards whose funded work includes it.
+  awards:
+    enabled: false
+    scope: "describe the kinds of work your firm does"
+    keywords: ["machine learning", "data pipeline"]
+    min_usd_university: 1000000   # a smaller university grant pays for students
+    min_usd_business: 150000
+    # exclude: "a pattern for programs you handle yourself"
+  # SAM.gov registrations: an award firm's website and named contacts
+  # (`npm run lead -- sam`). Needs SAM_API_KEY in .env.
+  sam:
+    daily_calls: 10   # a personal key with no entity role is allowed 10 a day
 
 
 models:

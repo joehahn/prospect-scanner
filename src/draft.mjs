@@ -43,6 +43,7 @@ import { noteBody, unbold, retiredPhrases, retiredHits, seenTalkHits } from './c
 import { heading, bold, dim } from './report.mjs';
 import { retense, upcomingTalks } from './events.mjs';
 import { voiceFor, chooseArm, splitVoice, isFollowup, PICKED_PROMPT, EDITS_PROMPT, RECENT_PROMPT } from './voice-examples.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // A REPLAY MAY DRAFT UNDER AN EARLIER VERSION of these instructions, to measure
@@ -164,7 +165,7 @@ ${[svc.price_usd && `Price: $${svc.price_usd.toLocaleString('en-US')} fixed`,
   };
   const liveEvents = new Set(db.prepare(
     `SELECT DISTINCT trigger_id FROM signals WHERE org_id = ? AND retracted_at IS NULL
-       AND (decays_at IS NULL OR decays_at > date('now'))`).all(org.id).map((r) => r.trigger_id));
+       AND (decays_at IS NULL OR decays_at > date('now', 'localtime'))`).all(org.id).map((r) => r.trigger_id));
   // EVERY LIVE OFFER, so the storyline can choose (draft-cold-note v28). The
   // offer chosen upstream came from the read or the router before anyone had
   // put the facts together; it is the default, not the answer.
@@ -476,7 +477,7 @@ async function main() {
   const cfg = loadConfig();
   const targeting = loadTargeting(cfg);
   const db = openDb();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const person = db.prepare('SELECT * FROM people WHERE id = ?').get(personId);
   if (!person) throw new Error(`no person "${personId}"`);
@@ -534,7 +535,7 @@ async function main() {
   if (!args['firm-ok'] && !args.revise && !isFollowup(db, person.id, channel)) {
     const coolDays = Number(targeting?.ranking?.thresholds?.firm_cooling_days ?? 3);
     const last = db.prepare(`SELECT o.sent_at, p.name FROM outreach o JOIN people p ON p.id = o.person_id
-        WHERE o.org_id = ? AND o.person_id <> ? AND o.sent_at > date('now', ?)
+        WHERE o.org_id = ? AND o.person_id <> ? AND o.sent_at > date('now', 'localtime', ?)
         ORDER BY o.sent_at DESC LIMIT 1`).get(person.org_id, person.id, `-${coolDays} days`);
     // A WARNING, NOT A REFUSAL (2026-12-04, the operator, refused on a CEO
     // whose co-founder had a note the day before: "should solution be
@@ -600,7 +601,7 @@ async function main() {
     const need = pkg?.fires_when?.triggers_any ?? [];
     if (!need.length || !org?.id) return readSaid;
     const live = db.prepare(`SELECT 1 FROM signals WHERE org_id = ? AND retracted_at IS NULL
-        AND (decays_at IS NULL OR decays_at > date('now'))
+        AND (decays_at IS NULL OR decays_at > date('now', 'localtime'))
         AND trigger_id IN (${need.map(() => '?').join(',')}) LIMIT 1`).get(org.id, ...need);
     if (live) return readSaid;
     console.log(dim(`the read chose ${readSaid}, but it fires only on ${need.join(' or ')} and ${org.name} has none live; the router decides`));
@@ -697,11 +698,11 @@ async function main() {
           'published_ai_cost_concern', 'capital_event', 'new_portco'];
         const liveTriggers = new Set(db.prepare(
           `SELECT DISTINCT trigger_id FROM signals WHERE org_id = ? AND retracted_at IS NULL
-             AND (decays_at IS NULL OR decays_at > date('now'))`).all(org.id)
+             AND (decays_at IS NULL OR decays_at > date('now', 'localtime'))`).all(org.id)
           .map((r) => r.trigger_id));
         const triggerCounts = Object.fromEntries(db.prepare(
           `SELECT trigger_id, COUNT(*) n FROM signals WHERE org_id = ? AND retracted_at IS NULL
-             AND (decays_at IS NULL OR decays_at > date('now')) GROUP BY trigger_id`)
+             AND (decays_at IS NULL OR decays_at > date('now', 'localtime')) GROUP BY trigger_id`)
           .all(org.id).map((r) => [r.trigger_id, r.n]));
         const hasVendorTrigger = db.prepare(
           `SELECT COUNT(*) c FROM signals WHERE org_id = ? AND retracted_at IS NULL

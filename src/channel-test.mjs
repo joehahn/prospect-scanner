@@ -18,6 +18,7 @@
 // nothing about the channel.
 
 import { strongWritable } from './funnel.mjs';
+import { localDate } from './dates.mjs';
 
 export const ARMS = ['email', 'linkedin'];
 export const MATURE_DAYS = 14;
@@ -93,7 +94,7 @@ export function candidates(db) {
  */
 export function channelResults(db, { now = Date.now(), notSales = { sql: '', params: [] } } = {}) {
   ensureTable(db);
-  const cutoff = new Date(now - MATURE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const cutoff = localDate(new Date(now - MATURE_DAYS * 86_400_000));
   const rows = db.prepare(`SELECT o.id, o.channel, o.sent_at, ct.arm,
       EXISTS (SELECT 1 FROM responses r WHERE r.outreach_id = o.id
               AND COALESCE(r.sentiment, '') NOT IN ('accepted', 'bounced')) AS replied,

@@ -60,6 +60,7 @@ import { openDb } from './db.mjs';
 import { strongWritable, pasteQueue, FIRM_COOL_DAYS } from './funnel.mjs';
 import { ratingOf } from './measures.mjs';
 import { heading, bold, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -159,7 +160,7 @@ function draftPicks(n) {
     .replace(/\b(holdings?|group|inc|incorporated|corp|corporation|co|company|llc|ltd|limited|plc|the)\b/g, ' ')
     .replace(/\s+/g, ' ').trim();
   const orgName = new Map(q('SELECT id, name FROM orgs').map((o) => [o.id, o.name]));
-  const recent = new Set(q(`SELECT DISTINCT org_id FROM outreach WHERE sent_at > date('now', '-${FIRM_COOL_DAYS} days')`)
+  const recent = new Set(q(`SELECT DISTINCT org_id FROM outreach WHERE sent_at > date('now', 'localtime', '-${FIRM_COOL_DAYS} days')`)
     .map((r) => firmKey(orgName.get(r.org_id))));
   const firms = new Set();
   const picks = [];
@@ -287,11 +288,29 @@ const out = run('1c. find conferences', ['conferences', '--', '--find', '--searc
 // Free data, one cheap read per filing in the band (about two a week).
 run('1d. SEC acquisitions and new officers', ['lead', '--', 'edgar', '--days', '4']);
 
-// 2. vet what the searches and the SEC feed added
-const unvetted = () => q(`SELECT id, name, domain FROM orgs WHERE (source LIKE 'intake search:%' OR source LIKE 'SEC 8-K%') AND kind IS NULL`);
+// 1e. Federal research awards (added 2026-12-07): teams that just started a
+// grant or research contract in the scope set in runtime.yml (sources.awards).
+// NSF a week back, USAspending further (it reports late); an award on file is
+// not read twice. One cheap read per new award, a few cents a day.
+run('1e. research awards', ['lead', '--', 'awards', '--days', '7']);
+// 1f. An award firm with no website: its SAM.gov registration states one and
+// names its contacts. The key allows ten calls a day; the command counts them.
+run('1f. SAM.gov registrations', ['lead', '--', 'sam']);
+
+// 2. vet what the searches, the SEC feed and the award feed added
+// An award recipient is filed with a kind (the award reader named it), so it is
+// vetted once, until its own site has been read (any evidence beyond the award
+// and its registration; every org with a kind is gated, so gate results do
+// not say this), to find its founders. Never a university or institute group:
+// its investigator came with the award, and the institution's site lists a
+// president and a board, not the team (2026-12-07).
+const AWARD_TO_VET = `(source LIKE 'Federal award:%'
+  AND id NOT IN (SELECT org_id FROM evidence WHERE kind NOT IN ('contract_award', 'registration'))
+  AND name NOT LIKE '% group, %' AND name NOT LIKE '%Universit%' AND name NOT LIKE '%College%')`;
+const unvetted = () => q(`SELECT id, name, domain FROM orgs WHERE ((source LIKE 'intake search:%' OR source LIKE 'SEC 8-K%') AND kind IS NULL) OR ${AWARD_TO_VET}`);
 // A website that could not be confirmed is retried for three days, not forever.
-const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-const noSite = q(`SELECT id, name FROM orgs WHERE (source LIKE 'intake search:%' OR source LIKE 'SEC 8-K%') AND kind IS NULL
+const recent = localDate(new Date(Date.now() - 3 * 86_400_000));
+const noSite = q(`SELECT id, name FROM orgs WHERE (((source LIKE 'intake search:%' OR source LIKE 'SEC 8-K%') AND kind IS NULL) OR ${AWARD_TO_VET})
     AND (domain IS NULL OR TRIM(domain) = '') AND first_seen >= ?`, recent);
 for (const o of noSite) run(`2. domain · ${o.name}`, ['lead', '--', 'domains', '--org', o.id]);
 const vetted = [];

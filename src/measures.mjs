@@ -5,6 +5,7 @@
 // terminal can never disagree. Pure reads: nothing here writes to the book.
 
 import { changed, armOf, RECENT_VERSION, FOLLOWUP_SQL, FOLLOWUP_SINCE } from './voice-examples.mjs';
+import { localDate } from './dates.mjs';
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 
@@ -184,7 +185,7 @@ export function spend(db, { topStages = 12, stageBands = 6, stageDaysBack = 45 }
   // the next, so one bench run on another model does not mark the chart.
   const stageDays = db.prepare(`SELECT substr(started_at, 1, 10) day, stage, COALESCE(model, '') model,
       SUM(cost_usd) usd FROM runs WHERE started_at >= ? GROUP BY 1, 2, 3`)
-    .all(new Date(Date.now() - stageDaysBack * 86_400_000).toISOString().slice(0, 10));
+    .all(localDate(new Date(Date.now() - stageDaysBack * 86_400_000)));
   const stageTotals = new Map();
   for (const r of stageDays) stageTotals.set(r.stage, (stageTotals.get(r.stage) ?? 0) + r.usd);
   const bands = [...stageTotals].sort((a, b) => b[1] - a[1]).slice(0, stageBands).map(([s]) => s);

@@ -39,6 +39,7 @@ import { openDb, startRun, finishRun } from './db.mjs';
 import { loadConfig } from './config.mjs';
 import { complete } from './models.mjs';
 import { heading, bold, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/glean-pasted-fact.md';
@@ -129,7 +130,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const db = openDb();
   const cfg = await loadConfig();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const model = str(args.model) ?? cfg.runtime?.models?.default ?? cfg.models?.default;   // from runtime.yml
   const prompt = readFileSync(resolve(ROOT, PROMPT_FILE), 'utf8');
 

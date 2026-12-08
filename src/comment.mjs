@@ -35,6 +35,7 @@ import { complete, promptBody } from './models.mjs';
 import { neverClaimHits } from './never-claim.mjs';
 import { heading, bold, dim } from './report.mjs';
 import { fetchPage } from './sources/web.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/draft-comment.md';
@@ -173,7 +174,7 @@ function operatorBrief(cfg, business) {
 
 async function commentOne(db, runId, ctx, person, paste, extra = {}) {
   const org = db.prepare('SELECT name FROM orgs WHERE id = ?').get(person.org_id) ?? {};
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const user = [
     `Today is ${today}. The window is ${WINDOW_DAYS} days: only a post dated ${WINDOW_DAYS} days ago or later qualifies.`,
     `The profile was pasted on ${String(paste.retrieved_at).slice(0, 10)}.`,

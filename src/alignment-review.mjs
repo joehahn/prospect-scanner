@@ -24,6 +24,7 @@ import { loadConfig } from './config.mjs';
 import { loadBusiness, liveOffers, credentialText } from './business.mjs';
 import { complete, promptBody } from './models.mjs';
 import { heading, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/alignment-review.md';
@@ -107,7 +108,7 @@ async function main() {
     + `${(b.targets ?? []).map((t) => `- ${t.name}`).join('\n')}`;
   const batches = [];
   for (let i = 0; i < picks.length; i += per) batches.push(picks.slice(i, i + per));
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDate();
   const dir = resolve(ROOT, 'data/reviews'); mkdirSync(dir, { recursive: true });
   const packets = batches.map((bt) => scrub(`${operator}\n\n${bt.map((o) => card(db, o, picks.indexOf(o))).join('\n\n---\n\n')}`));
   writeFileSync(join(dir, `${stamp}-alignment-packet.md`), packets.join('\n\n=====\n\n'));

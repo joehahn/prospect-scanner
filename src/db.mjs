@@ -521,6 +521,10 @@ CREATE TABLE IF NOT EXISTS org_boards (
 CREATE INDEX IF NOT EXISTS idx_evidence_org   ON evidence(org_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_person ON evidence(person_id);
 CREATE INDEX IF NOT EXISTS idx_pscores_org    ON person_scores(org_id);
+-- THE DASHBOARD'S 79 SECONDS (2026-12-07). The page build loads every scored
+-- person with the targets they sit in, a subquery per row on (person_id, run_id);
+-- with no index each one scanned the table, 79 of the build's first 80 seconds.
+CREATE INDEX IF NOT EXISTS idx_pscores_person_run ON person_scores(person_id, run_id);
 CREATE TABLE IF NOT EXISTS unblocks (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   person_id   TEXT NOT NULL REFERENCES people(id),

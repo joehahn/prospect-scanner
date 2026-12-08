@@ -45,6 +45,7 @@ import { investorNote } from './investor-note.mjs';
 import { complete } from './models.mjs';
 import { heading, bold, dim } from './report.mjs';
 import { retense } from './events.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/read-the-person.md';
@@ -313,7 +314,7 @@ async function main() {
     const r = db.prepare('SELECT id FROM reads WHERE person_id = ? ORDER BY id DESC LIMIT 1').get(personId);
     if (!r) { console.log('No read to reject.'); db.close(); return; }
     db.prepare('UPDATE reads SET rejected_at = ?, rejected_reason = ? WHERE id = ?')
-      .run(new Date().toISOString().slice(0, 10), String(args.reject), r.id);
+      .run(localDate(), String(args.reject), r.id);
     console.log(`rejected the read for ${personId}. Run again with --redo for a fresh one.`);
     db.close(); return;
   }

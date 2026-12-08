@@ -48,6 +48,7 @@ import { searchNews, creditsUsed } from './sources/tavily.mjs';
 import { searchExa } from './sources/exa.mjs';
 import { fetchPage } from './sources/web.mjs';
 import { heading, bold, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/propose-queries.md';
@@ -196,7 +197,7 @@ async function compare(cfg, targeting, b) {
     }
   }
   const oldQs = old.slice(0, fresh.length).map((x) => x.query);
-  const since = new Date(Date.now() - 180 * 86_400_000).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - 180 * 86_400_000));
   const db = openDb();
   const known = db.prepare('SELECT name FROM orgs').all().map((r) => r.name.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const inBook = (n) => { const k = String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -320,7 +321,7 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
     .filter((x) => onTarget(x.target, target))
     .filter((x) => !ids || ids.includes(x.id));
   if (!list.length) { db.close(); throw new Error('No active searches. Run npm run queries -- --adopt.'); }
-  const since = new Date(Date.now() - 180 * 86_400_000).toISOString().slice(0, 10);
+  const since = localDate(new Date(Date.now() - 180 * 86_400_000));
   const orgs = db.prepare('SELECT id, name FROM orgs').all();
   const key = (n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
   const findOrg = (n) => { const k = key(n);
@@ -373,7 +374,7 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
     const lastRuns = db.prepare(`SELECT qualified FROM search_runs WHERE search_id = ? ORDER BY id DESC LIMIT ?`).all(q.id, RETIRE_AFTER);
     if (lastRuns.length >= RETIRE_AFTER && lastRuns.every((r) => !r.qualified)) {
       db.prepare(`UPDATE searches SET status = 'retired', retired_reason = ? WHERE id = ?`)
-        .run(`nothing qualified in ${RETIRE_AFTER} consecutive runs (last ${new Date().toISOString().slice(0, 10)})`, q.id);
+        .run(`nothing qualified in ${RETIRE_AFTER} consecutive runs (last ${localDate()})`, q.id);
     }
     report.push({ q, hits, fresh });
     process.stdout.write(dim(`  ${String(report.length).padStart(2)}/${list.length}  ${String(hits.length).padStart(2)} found  ${fresh.length} new  ${q.query.slice(0, 70)}\n`));
@@ -446,7 +447,7 @@ async function releasePeople(cfg) {
 }
 
 function saveFinds(db, cfg, finds, findOrg) {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = localDate();
   const stamp = new Date().toISOString();
   let n = 0;
   for (const h of finds) {

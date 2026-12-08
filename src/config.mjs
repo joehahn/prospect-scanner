@@ -18,6 +18,7 @@ import { knownModels } from './models.mjs';
 // cannot drift on it.
 import { seatMatchesWithRankFirst } from './targeting.mjs';
 import { overlayBusiness } from './business.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG_DIR = resolve(ROOT, 'config');
@@ -1188,7 +1189,7 @@ const OFF_MENU = new Set(['dead', 'retired']);
  * that was never the one in play. One function, both callers.
  */
 export function firmIsStaffed(db, orgId, capabilityTitles = [], today = null) {
-  const day = today ?? new Date().toISOString().slice(0, 10);
+  const day = today ?? localDate();
   const BOARD_SEAT = /\b(board|non[- ]?exec|\bned\b|trustee|supervisory)\b/i;
   const AI_SEAT = /\b(a\.?i\.?|machine[ -]?learning|\bml\b|data science|analytics)\b/i;
   const titles = capabilityTitles.map((t) => String(t).toLowerCase());

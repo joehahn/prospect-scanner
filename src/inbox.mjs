@@ -52,7 +52,9 @@ const fromAssistant = (req) => !/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(String(req
 // Her pages: every form but a paste box disabled, with the reason on hover.
 // Buttons she has no use for are dimmed, not hidden: her view matches his
 // (the operator, 2026-11-18). They still work; a filter only changes the view.
-const ASSISTANT_VIEW = `<style>nav.tabs [data-his]{opacity:.38}</style><script>(() => {
+const ASSISTANT_VIEW = `<style>nav.tabs [data-his]{opacity:.38}</style><script>(function off() {
+  // Again on cards swapped in live.
+  if (!off.on) { off.on = true; document.addEventListener('cards-live', off); }
   const why = 'Only the operator records this. Paste boxes work.';
   for (const f of document.querySelectorAll('form')) {
     if (f.classList.contains('pb')) continue;
@@ -101,6 +103,7 @@ ${note ? `<p class="ok">${esc(note)}</p>` : ''}
   <div class="row">
     <div><label>Title <span class="dim">— optional, only if the page is wrong</span></label><input name="title" style="width:100%"></div>
   </div>
+  <label style="display:inline"><input type="checkbox" name="force" value="1"> it is them; skip the name check</label><br>
   <button type="submit">Ingest</button>
   <span class="dim">&nbsp;Runs <code>lead -- paste</code>. Nothing fetches linkedin.com.</span>
 </form>
@@ -295,6 +298,27 @@ function rebuild() {
   rebuildTail = rebuildNext.catch(() => {});
   return rebuildNext;
 }
+// FRESH CARDS, BATCHED. Five card tabs opened together ask within a moment of
+// each other; one render serves them all (about four seconds, most of it the
+// database read every card shares).
+const DASH_JS = join(ROOT, 'src', 'dash.mjs');
+let cardBatch = null;
+function freshCards(ids) {
+  if (!cardBatch) {
+    const b = cardBatch = { ids: new Set(), waiters: [] };
+    setTimeout(() => {
+      cardBatch = null;
+      execFile(process.execPath, ['--env-file-if-exists=.env', DASH_JS, '--cards', [...b.ids].join(',')],
+        { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 27 }, (err, stdout, stderr) => {
+          let j = null;
+          try { if (!err) j = JSON.parse(stdout); } catch (e) { err = e; }
+          for (const w of b.waiters) (j ? w.ok(j) : w.no(Object.assign(err ?? new Error('no output'), { stderr })));
+        });
+    }, 300);
+  }
+  for (const id of ids) cardBatch.ids.add(id);
+  return new Promise((ok, no) => cardBatch.waiters.push({ ok, no }));
+}
 let pasteCount = 0;
 // HELD UP THROUGH THE REBUILD (2026-11-14). The banner used to drop when the
 // last paste was stored, though the cards change only after the re-rank and
@@ -346,20 +370,32 @@ function queuePaste(personId, args) {
       catch {}
     }
     console.log(`  paste failed for ${personId}: ${msg.slice(0, 200)}`);
-  }).then(async () => {
+  });
+  // ONLY THE STORE AND THE JUDGE ARE CHAINED (2026-12-07). The re-rank and the
+  // rebuild were on the chain too, so the next paste in line waited for a whole
+  // rebuild: nine pastes once sat behind one that had started ten minutes
+  // before. They now follow off the chain, and pastes keep flowing.
+  job.then(() => {
     pasteCount -= 1;
     if (pasteCount > 0) return;
-    pasteRebuilding = true;
-    try {
-      await run(['run', 'rank', '--silent']);
-      await rebuild();
-      console.log('  re-ranked and rebuilt');
-    } catch (e) { console.log(`  rebuild failed: ${String(e.stderr || e.message).slice(0, 200)}`); }
-    finally { if (pasteCount === 0) pasteRebuilding = false; }
+    afterPastes();
   });
   pasteChain = job;
   pasteJobs.set(personId, job);
   job.then(() => { if (pasteJobs.get(personId) === job) pasteJobs.delete(personId); });
+}
+
+// THE RE-RANK AND REBUILD AFTER A RUN OF PASTES, off the paste chain. Cards
+// read their person live from the server (/cards), so a paste shows on its card
+// as soon as it is stored and judged; the pages' lists and order catch up with
+// this rebuild (about 20 s since the person_scores index), and no paste waits.
+let rankTail = Promise.resolve();
+function afterPastes() {
+  pasteRebuilding = true;
+  rankTail = rankTail.then(() => run(['run', 'rank', '--silent'])).then(() => rebuild())
+    .then(() => console.log('  re-ranked and rebuilt'))
+    .catch((e) => console.log(`  re-rank failed: ${String(e.stderr || e.message).slice(0, 200)}`))
+    .finally(() => { if (pasteCount === 0) pasteRebuilding = false; });
 }
 
 /** Resolves once this person's queued paste, if any, has been stored and judged. */
@@ -371,9 +407,9 @@ function pasteBanner() {
   const failed = pasteFailures.filter((f) => Date.now() - f.at < FAILURE_SHOWN_MS);
   if (!pasteCount && !pasteRebuilding && !failed.length) return '';
   const line = pasteCount
-    ? `<div>${pasteCount} paste${pasteCount === 1 ? '' : 's'} in line: stored, judged and then rebuilt in the background. Reload to see the cards once this banner is gone.</div>`
+    ? `<div>${pasteCount} paste${pasteCount === 1 ? '' : 's'} in line: stored and judged one at a time. Each card is current as soon as its own paste is done: reload to see it.</div>`
     : pasteRebuilding
-      ? '<div>Pastes stored; re-ranking and rebuilding the pages (about a minute). Reload to see the cards once this banner is gone.</div>'
+      ? '<div>Pastes stored and judged; re-ranking and rebuilding the lists. The cards are already current: reload to see them.</div>'
       : '';
   const fails = failed.map((f) => `<div><b>Paste for ${esc(f.personId)} failed:</b> ${esc(f.msg)}</div>`).join('');
   return `<div style="position:sticky;top:0;z-index:98;padding:8px 16px;font-size:13px;white-space:pre-wrap;${
@@ -582,7 +618,9 @@ const AUTO_PASTE = String.raw`<script>(() => {
 function commentInBackground(person) {
   const child = spawn('npm', ['run', 'comment', '--silent', '--', '--person', person],
     { cwd: ROOT, stdio: 'ignore' });
-  child.on('exit', (code) => { if (code === 0) rebuild().catch(() => {}); });
+  // No rebuild per paste (2026-12-07): a drafted comment shows on the main
+  // page at the next rebuild of every page (morning run, or the Rebuild button).
+  child.on('exit', () => {});
   child.on('error', () => {});
 }
 
@@ -673,8 +711,8 @@ async function note(fields) {
     if (fields.checked) args.push('--checked');
     // NOT execFileSync (2026-12-07): a synchronous call froze every page for as
     // long as the send took to record, 43 s once while drafts were running.
+    // No rebuild (2026-12-07): the card is read live (/cards).
     const out = await run(args);
-    await rebuild();
     return out.trim();
   }
 
@@ -787,9 +825,8 @@ async function runDraft(args, person, finish = () => {}) {
   (async () => {
     try { await run(['run', 'grade', '--silent', '--', '--person', person]); }
     catch (e) { console.log(`  grade failed for ${person}: ${String(e.stderr || e.message).slice(0, 160)}`); }
-    await allDraftsDone();
-    await rebuild();
-  })().catch((e) => console.log(`  rebuild after draft failed: ${String(e.message).slice(0, 160)}`));
+    // No rebuild after a draft (2026-12-07): the card, grade included, is read live.
+  })().catch((e) => console.log(`  grade after draft failed: ${String(e.message).slice(0, 160)}`));
   return out.trim();
 }
 
@@ -816,6 +853,42 @@ function handle(req, res) {
         why: String(r.body ?? '').split(/^NOTES\s*$/m)[1] ?? '' };
       return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(out));
     }
+    // WHO CHANGED SINCE A PAGE WAS BUILT (2026-12-07). Each page asks on load and
+    // swaps in those people's cards from /cards, so nothing waits on a rebuild of
+    // every page. Days-only columns (sends, replies) count from the day before,
+    // which refreshes a few cards more than needed and never one fewer.
+    if (url.pathname === '/changed') {
+      const since = String(url.searchParams.get('since') ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}T/.test(since)) return res.writeHead(400).end('{}');
+      const day = new Date(new Date(since).getTime() - 864e5).toISOString().slice(0, 10);
+      const ids = new Set();
+      for (const [sql, arg] of [
+        ['SELECT DISTINCT person_id FROM evidence WHERE retrieved_at >= ? AND person_id IS NOT NULL', since],
+        ['SELECT DISTINCT person_id FROM judgments WHERE created_at >= ?', since],
+        ['SELECT DISTINCT person_id FROM verdicts WHERE created_at >= ?', since],
+        ['SELECT DISTINCT person_id FROM drafts WHERE created_at >= ? AND person_id IS NOT NULL', since],
+        ['SELECT DISTINCT d.person_id FROM draft_grades g JOIN drafts d ON d.id = g.draft_id WHERE g.graded_at >= ?', since],
+        ['SELECT DISTINCT person_id FROM outreach WHERE sent_at >= ?', day],
+        ['SELECT DISTINCT o.person_id FROM responses r JOIN outreach o ON o.id = r.outreach_id WHERE r.responded_at >= ?', day],
+      ]) {
+        try { for (const id of db.prepare(sql).pluck().all(arg)) if (id) ids.add(id); } catch { /* a table not there yet */ }
+      }
+      return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        .end(JSON.stringify({ people: [...ids] }));
+    }
+    // THOSE CARDS, FRESH, rendered by the same code as the full build.
+    if (url.pathname === '/cards') {
+      const ids = String(url.searchParams.get('ids') ?? '').split(',').map((x) => x.trim())
+        .filter((x) => /^[\w.-]+$/.test(x)).slice(0, 200);
+      freshCards(ids).then((j) => {
+        const out = assistant ? JSON.stringify(j).split(LOCAL_HOST).join('') : JSON.stringify(j);
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(out);
+      }).catch((e) => {
+        console.log(`  cards failed: ${String(e.stderr || e.message).slice(0, 200)}`);
+        res.writeHead(500, { 'content-type': 'application/json' }).end('{}');
+      });
+      return;
+    }
     if (url.pathname === '/paste') return send(page(db));
     if (serveDash(req, res, url, assistant)) return;
     return send(page(db));
@@ -829,6 +902,13 @@ function handle(req, res) {
   // RESULTS PAGE VIEWS (2026-11-18). The page reports each panel he looks at,
   // so panels he uses rise and ones he never looks at fold away. Only his:
   // a view from her address is dropped without a word.
+  // EVERY PAGE, ON DEMAND (2026-12-07): lists and order catch up here or with
+  // the morning run; cards are live without it.
+  if (url.pathname === '/rebuild' && req.method === 'POST') {
+    if (assistant) return res.writeHead(403).end('Only the operator rebuilds.');
+    rebuild().then(() => console.log('  rebuilt on request'), (e) => console.log(`  rebuild failed: ${String(e.stderr || e.message).slice(0, 200)}`));
+    return res.writeHead(303, { location: req.headers.referer || '/' }).end();
+  }
   if (url.pathname === '/chart-view' && req.method === 'POST') {
     let raw = '';
     req.on('data', (c) => { raw += c; if (raw.length > 2e3) req.destroy(); });
@@ -979,8 +1059,8 @@ function handle(req, res) {
           // 'blind' when the card hid the judge's call until the click; scored apart.
           '--source', f.source === 'blind' ? 'blind' : 'card'];
         if ((f.why ?? '').trim()) args.push('--why', f.why.trim());
-        const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
-        await rebuild();
+        // Not synchronous, and no rebuild (2026-12-07): the card is read live.
+        const out = await run(args);
         res.writeHead(303, { location: back }).end();
         console.log(`  verdict ${out.trim()}`);
       } catch (e) {
@@ -1009,7 +1089,7 @@ function handle(req, res) {
       db.prepare(`INSERT INTO balances (channel, credits, as_of, after_id) VALUES (?, ?, ?, ?)
           ON CONFLICT(channel) DO UPDATE SET credits = excluded.credits, as_of = excluded.as_of,
           after_id = excluded.after_id`).run(channel, n, new Date().toISOString(), after);
-      await rebuild();
+      // No rebuild: Ready's counts are read live.
       res.writeHead(303, { location: (f.back ?? '').trim() || '/' }).end();
       console.log(`  balance ${channel} = ${n}`);
     });
@@ -1078,6 +1158,7 @@ function handle(req, res) {
       if ((v ?? '').trim()) args.push(`--${k}`, String(v).trim());
     }
     if (assistant) args.push('--via', 'assistant');
+    if (f.force && !assistant) args.push('--force');
     try {
       const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
       const who = db.prepare('SELECT name FROM people WHERE id = ?').get(personId)?.name ?? personId;

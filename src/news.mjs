@@ -59,6 +59,7 @@ import { complete } from './models.mjs';
 import { searchNews, creditsUsed } from './sources/tavily.mjs';
 import { fetchPage, discoverNewsLinks, NEWS_PATHS } from './sources/web.mjs';
 import { table, heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/judge-news.md';
@@ -378,10 +379,10 @@ async function sectors(db, cfg, targeting, news, runId, args) {
 }
 
 const WIRES = ['prnewswire.com', 'businesswire.com', 'globenewswire.com', 'accesswire.com'];
-const WIRE_SINCE = () => new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+const WIRE_SINCE = () => localDate(new Date(Date.now() - 14 * 864e5));
 // --days N: a window for a test run, both arms the same.
 const daysSince = (args, fallback) => (args.days && args.days !== true
-  ? new Date(Date.now() - Number(args.days) * 864e5).toISOString().slice(0, 10) : fallback);
+  ? localDate(new Date(Date.now() - Number(args.days) * 864e5)) : fallback);
 
 async function discover(db, cfg, targeting, news, since, runId, args) {
   // `discovery: paused` retires a vertical FROM DISCOVERY ONLY. It is checked
@@ -602,7 +603,7 @@ async function discover(db, cfg, targeting, news, since, runId, args) {
       // this line then dropped every firm it returned, silently, before any of
       // them reached the operator. A guaranteed zero that looked exactly like a
       // quiet market.
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localDate();
       const dateless = hits.some((h) => h.url === f.source_url && h.hiring);
       if (!dateless && (!/^\d{4}-\d{2}-\d{2}$/.test(f.event_date ?? '')
           || f.event_date < since || f.event_date > today)) continue;
@@ -1045,7 +1046,7 @@ async function main() {
   const db = openDb();
   const runId = startRun(db, 'news', { model: args.dry ? null : cfg.models.cheap });
   const now = Date.now();
-  const since = new Date(now - (news.lookback_days ?? 365) * DAY_MS).toISOString().slice(0, 10);
+  const since = localDate(new Date(now - (news.lookback_days ?? 365) * DAY_MS));
 
   if (args.sectors) {
     await sectors(db, cfg, targeting, news, runId, args);
@@ -1153,7 +1154,7 @@ async function main() {
     cost += res.cost_usd ?? 0;
     const events = res.data?.events ?? [];
 
-    const today = new Date(now).toISOString().slice(0, 10);
+    const today = localDate(new Date(now));
     let rejected = 0;
     for (const e of events) {
       // Verify the judged date the same way the retriever verifies published_date.

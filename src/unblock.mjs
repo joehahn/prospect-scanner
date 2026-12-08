@@ -27,6 +27,7 @@ import { loadConfig } from './config.mjs';
 import { complete } from './models.mjs';
 import { blockTag } from './rank.mjs';
 import { heading, bold, dim } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT_FILE = 'prompts/unblock.md';
@@ -291,7 +292,7 @@ function triggerBook(cfg) {
 }
 
 async function reviewRetractions(db, cfg, args, model) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const promptFile = args.misfiled ? RECHECK_PROMPT : RETRACTION_PROMPT;
   const prompt = readFileSync(resolve(ROOT, promptFile), 'utf8');
   const done = args.redo ? new Set()
@@ -314,11 +315,11 @@ async function reviewRetractions(db, cfg, args, model) {
         FROM signals s JOIN orgs o ON o.id = s.org_id
         LEFT JOIN evidence e ON e.id = s.evidence_id
        WHERE s.retracted_at IS NULL
-         AND (s.decays_at IS NULL OR s.decays_at > date('now'))
+         AND (s.decays_at IS NULL OR s.decays_at > date('now', 'localtime'))
          AND s.trigger_id IN (${URGENCY.map(() => '?').join(',')})
          AND NOT EXISTS (SELECT 1 FROM signals x WHERE x.org_id = s.org_id
                            AND x.retracted_at IS NULL
-                           AND (x.decays_at IS NULL OR x.decays_at > date('now'))
+                           AND (x.decays_at IS NULL OR x.decays_at > date('now', 'localtime'))
                            AND x.trigger_id NOT IN (${URGENCY.map(() => '?').join(',')}))
        ORDER BY s.id`).all(...URGENCY, ...URGENCY)
     : db.prepare(`
@@ -407,7 +408,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const db = openDb();
   const cfg = await loadConfig();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const model = (args.model && args.model !== true) ? String(args.model)
     : (cfg.runtime?.models?.default ?? 'claude-sonnet-5');
   const prompt = readFileSync(resolve(ROOT, PROMPT_FILE), 'utf8');

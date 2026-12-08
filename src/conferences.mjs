@@ -47,6 +47,7 @@ import { fetchPage, extractText, extractTitle } from './sources/web.mjs';
 import { exemplarText } from './exemplars.mjs';
 import { loadSpeakers, eventDateFrom, jsonLdEventDate, markAgendaDays, calendarSessions, sessionDayFrom } from './events.mjs';
 import { heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const FIND_FILE = 'prompts/find-conferences.md';
 const PAGE_FILE = 'prompts/read-conference-page.md';
@@ -220,7 +221,7 @@ async function find(db, cfg, b, args) {
   const q = own.length ? { data: { queries: [] } } : await complete(db, runId, { model: cfg.models?.default, system: promptBody(FIND_FILE),
     schema: QUERIES_SCHEMA, effort: 'low', thinking: false, maxTokens: 1500, messages: [{ role: 'user',
       content: `## The operator's targets\n${(b.targets ?? []).map((t) => `- ${t.name}: ${t.description}`).join('\n')}\n`
-        + `${examples}${answeredText}${starvedText}${lookText}${lastText}\n\nToday is ${new Date().toISOString().slice(0, 10)}. Write ${n} searches.` }] });
+        + `${examples}${answeredText}${starvedText}${lookText}${lastText}\n\nToday is ${localDate()}. Write ${n} searches.` }] });
   for (const query of (q.data?.queries ?? []).slice(0, n)) searches.push({ query, via: 'search' });
 
   if (args.compare) return compare(db, cfg, b, runId, searches, hosts, c0);
@@ -460,7 +461,7 @@ async function speakersOn(db, cfg, runId, page) {
 // away, or just happened, is a dated reason to write; one months out is not.
 // Order: the next 60 days soonest first, then the last 30 days most recent
 // first, then 60-120 days, then undated, then later, then older.
-export function readOrder(whenText, today = new Date().toISOString().slice(0, 10)) {
+export function readOrder(whenText, today = localDate()) {
   const d = eventDateFrom(whenText ?? '');
   if (!d) return 4e6;
   const days = Math.round((Date.parse(d.starts_on) - Date.parse(today)) / 86_400_000);
@@ -512,7 +513,7 @@ export function pickToRead(rows, mech = {}, limit = 3, today) {
 // event more than six months past, or one named only by a year that ended more
 // than six months ago, is set aside without a fetch.
 export const PAST_DAYS = 182;
-export function longPast(c, today = new Date().toISOString().slice(0, 10)) {
+export function longPast(c, today = localDate()) {
   const d = eventDateFrom(c.when_text ?? '');
   if (d) return (Date.parse(today) - Date.parse(d.starts_on)) / 86_400_000 > PAST_DAYS;
   const years = [...`${c.name ?? ''} ${c.when_text ?? ''}`.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1]));

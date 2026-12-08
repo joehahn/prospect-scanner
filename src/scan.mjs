@@ -25,6 +25,7 @@ import { SOURCES, candidateTokens } from './sources/index.mjs';
 import { UA } from './sources/http.mjs';
 import { historyFor, classify, openContacts } from './suppression.mjs';
 import { table, heading, bold, dim, truncate } from './report.mjs';
+import { localDate } from './dates.mjs';
 
 const DAY_MS = 86_400_000;
 
@@ -176,7 +177,7 @@ async function resolveBoards(db, cfg, { discover }, log) {
     VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(ats, token) DO UPDATE SET org_id = excluded.org_id,
                                           verified_by = excluded.verified_by`);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const orgs = db.prepare('SELECT id, name, domain FROM orgs ORDER BY name').all();
   log(`probing ${ja.enabled.length} ATS x ${orgs.length} orgs for board tokens ` +
@@ -263,7 +264,7 @@ async function scan() {
   const db = openDb();
   const runId = startRun(db, 'scan', { notes: process.argv.slice(2).join(' ') || null });
   const now = Date.now();
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = localDate(new Date(now));
   const retrievedAt = new Date(now).toISOString();
 
   // The suppression list has to be in the database before anything is called a
