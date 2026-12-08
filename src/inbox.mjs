@@ -826,6 +826,11 @@ async function runDraft(args, person, finish = () => {}) {
     try { await run(['run', 'grade', '--silent', '--', '--person', person]); }
     catch (e) { console.log(`  grade failed for ${person}: ${String(e.stderr || e.message).slice(0, 160)}`); }
     // No rebuild after a draft (2026-12-07): the card, grade included, is read live.
+    // EXCEPT A MESSAGE AFTER AN ACCEPT (2026-12-08): the "Accepted, write next"
+    // panel is part of the static page, not a card, and it kept saying "no draft
+    // yet" under five drafts written from its own buttons. A 1st-degree message
+    // asks for the shared rebuild, so drafts made together still rebuild once.
+    if (channel === 'linkedin_message') await rebuild();
   })().catch((e) => console.log(`  grade after draft failed: ${String(e.message).slice(0, 160)}`));
   return out.trim();
 }

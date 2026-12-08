@@ -67,6 +67,7 @@ import { loadBusiness, describeForJudge } from './business.mjs';
 import { scoreboard, timingText } from './measures.mjs';
 import { complete, batchMode } from './models.mjs';
 import { isOpenRouter } from './openrouter.mjs';
+import { AWARD_JUDGE, awardOrgIds, laneSplit } from './funnel.mjs';
 import { heading, bold, dim, truncate } from './report.mjs';
 import { retense } from './events.mjs';
 import { features, similarity } from './similar.mjs';
@@ -410,14 +411,16 @@ function backlogIds(db, limit) {
  * ranked is still judged, and one that gains an offer comes back the next day,
  * because this is read fresh on every run.
  */
-function passedIds(db, min, limit) {
-  return db.prepare(`SELECT s.person_id FROM screens s JOIN people p ON p.id = s.person_id
+function passedIds(db, min, limit, awardLimit = AWARD_JUDGE) {
+  const rows = db.prepare(`SELECT s.person_id, p.org_id FROM screens s JOIN people p ON p.id = s.person_id
      WHERE s.id = (SELECT MAX(id) FROM screens x WHERE x.person_id = s.person_id)
        AND s.compelling >= ? AND s.person_id NOT IN (SELECT person_id FROM judgments)
        AND s.person_id NOT IN (SELECT person_id FROM outreach WHERE person_id IS NOT NULL)
        AND NOT (EXISTS (SELECT 1 FROM scores c WHERE c.org_id = p.org_id)
                 AND NOT EXISTS (SELECT 1 FROM scores c WHERE c.org_id = p.org_id AND c.package_id IS NOT NULL))
-     ORDER BY s.compelling DESC, s.id LIMIT ?`).all(min, limit).map((r) => r.person_id);
+     ORDER BY s.compelling DESC, s.id`).all(min);
+  // Research-award teams have their own allowance (funnel.mjs AWARD_JUDGE).
+  return laneSplit(rows, awardOrgIds(db), limit, awardLimit).map((r) => r.person_id);
 }
 
 // THE OPERATOR'S PART IS THE SAME FOR EVERY CANDIDATE, so it is its own block
@@ -583,7 +586,8 @@ async function main() {
   else if (args.ids && args.ids !== true) ids = [...new Set(String(args.ids).split(',').map((x) => x.trim()).filter(Boolean))];
   else if (args.passed) {
     ensureScreens(db);
-    ids = passedIds(db, Number(args.min ?? 3) || 3, limit);
+    ids = passedIds(db, Number(args.min ?? 3) || 3, limit,
+      args.awards != null && args.awards !== true ? Number(args.awards) : AWARD_JUDGE);
   }
   else if (args.queue) {
     // A judgment keeps for a week unless asked. The Ready page is rebuilt often

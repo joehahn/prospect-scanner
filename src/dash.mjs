@@ -45,7 +45,7 @@ import { historyFor, classify } from './suppression.mjs';
 import { noteOnly, isDeclined } from './note-text.mjs';
 import { noteBody, retiredPhrases, retiredHits, seenTalkHits } from './checks.mjs';
 import { upcomingTalks } from './events.mjs';
-import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS } from './funnel.mjs';
+import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE } from './funnel.mjs';
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
 import { sends, matureRequests } from './outcomes.mjs';
@@ -2925,16 +2925,26 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   const emailOnly = (p) => !isProfile(p.profile_url) && Boolean(p.email || p.email_guess);
   const firms = new Set(mine.map((id) => cardOf.get(id).p.org_id));
   const auto = [];
-  const pool = [...cardOf.values()].filter((c) => c.rating >= 3
+  // A HOLD KEEPS A NAME OFF (2026-12-08): an email agreed for after a meeting
+  // went out a week early because the name was on this list the day before.
+  const heldNow = new Set(db.prepare(`SELECT person_id FROM hold WHERE release_after > date('now', 'localtime')`).pluck().all());
+  const pool = [...cardOf.values()].filter((c) => c.rating >= 3 && !heldNow.has(c.p.person_id)
       && (pasted.has(c.p.person_id) || (emailOnly(c.p) && worked.has(c.p.person_id)))
       && !written.has(c.p.person_id) && !mine.includes(c.p.person_id) && !decidedAgainst(c))
     .sort((a, b) => b.rating - a.rating || Number(b.pick.value) - Number(a.pick.value)
       || (a.pick.timing_days ?? 9e9) - (b.pick.timing_days ?? 9e9));
+  // Research-award teams have their own few places (funnel.mjs AWARD_WRITE),
+  // after the private-sector ten, and never take one of those.
+  const award = awardOrgIds(db);
+  let nPrivate = mine.filter((id) => !award.has(cardOf.get(id).p.org_id)).length, nAward = mine.length - nPrivate;
   for (const c of pool) {
-    if (mine.length + auto.length >= Math.max(WRITE_LIST, mine.length)) break;
+    const isAward = award.has(c.p.org_id);
+    if (isAward ? nAward >= AWARD_WRITE : nPrivate >= WRITE_LIST) continue;
     if (firms.has(c.p.org_id)) continue;
     firms.add(c.p.org_id); auto.push(c.p.person_id);
+    isAward ? nAward++ : nPrivate++;
   }
+  auto.sort((a, b) => award.has(cardOf.get(a).p.org_id) - award.has(cardOf.get(b).p.org_id));
   const rows = [...mine, ...auto];
   if (!rows.length) return '';
   const item = (id, picked) => { const c = cardOf.get(id);
@@ -3258,7 +3268,14 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
     : guessed ? `<code>${esc(guessed)}</code> <button type="button" class="copy" data-copy="${esc(guessed)}">copy</button>
       <span class="dim">guessed from the firm's pattern, not confirmed</span>`
       : '<span class="dim">no address on file; paste the profile if it lists one</span>';
-  return `<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
+  // WHEN TO WRITE, ABOVE THE BOX (2026-12-08, the operator: "for such people the
+  // card needs to indicate when i should reach out"). A hold was shown only in
+  // the card's backstory, and an email agreed for after a meeting went early.
+  const hold = db.prepare(`SELECT release_after, condition FROM hold
+      WHERE person_id = ? AND release_after > date('now', 'localtime')`).get(p.person_id);
+  const holdLine = hold ? `<p class="warn" style="margin:.4em 0"><b>Write on or after ${esc(hold.release_after)}</b>${
+    hold.condition ? ` — ${esc(hold.condition)}` : ''}</p>` : '';
+  return `${holdLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
     ? (declined ? ` <b class="dim">— the stage declined to draft one</b>`
       : ` <span class="dim">v${esc(draft.version)}, ${esc(String(draft.created_at).slice(0, 10))}</span>${declined ? '' : gradeLine(draft).mark}`)
     : ` <span class="dim">— ${sentAlready ? 'none since the one sent' : 'none yet'}</span>`}</summary>

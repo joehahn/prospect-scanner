@@ -107,6 +107,7 @@ export function worthPasting(db, { from, n = 10 } = {}) {
      WHERE ${WRITABLE}
        AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.person_id = p.id AND e.kind = 'operator_profile')
        AND p.id NOT IN (SELECT person_id FROM hold WHERE release_after > date('now', 'localtime'))
+       AND p.org_id NOT IN (SELECT id FROM orgs WHERE ${AWARD_SOURCE})
        ${pasteHeld}`).all();
   const by = new Map();
   for (const r of rows) { if (!by.has(r.person_id)) by.set(r.person_id, []); by.get(r.person_id).push(r); }
@@ -204,9 +205,38 @@ export const PASTE_LIST = 25;
 // The day's paste list is filled to this with Worth a paste picks (PICK_BANDS)
 // when the 3+ list is shorter.
 export const PASTE_TARGET = 20;
+
+// RESEARCH AWARDS RUN IN THEIR OWN LANE (2026-12-08, the operator: "I dont want
+// the academic in/outbound to impact the private sector"). The day after the
+// award feed started, its teams took 115 of the judge's 150 places and most of
+// the paste list. A firm the award feed filed (source 'Federal award: ...') now
+// has its own small allowance at each step, and never counts against the
+// private-sector one: judged up to AWARD_JUDGE a day, researched up to
+// AWARD_RESEARCH, up to AWARD_PASTE on the paste list and AWARD_WRITE on To
+// write today, each on top of the private numbers.
+export const AWARD_SOURCE = `source LIKE 'Federal award:%'`;
+export const AWARD_JUDGE = 30;
+export const AWARD_RESEARCH = 5;
+export const AWARD_PASTE = 5;
+export const AWARD_WRITE = 3;
+export const awardOrgIds = (db) => new Set(db.prepare(`SELECT id FROM orgs WHERE ${AWARD_SOURCE}`).pluck().all());
+/** Ids in order, `n` not from an award firm and up to `nAward` from one. */
+export function laneSplit(rows, awardOrgs, n, nAward, orgOf = (r) => r.org_id) {
+  const out = []; let a = 0, b = 0;
+  for (const r of rows) {
+    const award = awardOrgs.has(orgOf(r));
+    if (award ? a >= nAward : b >= n) continue;
+    out.push(r); award ? a++ : b++;
+    if (a >= nAward && b >= n) break;
+  }
+  return out;
+}
+
 export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
   const firms = new Set();
   const out = [];
+  const award = awardOrgIds(db);
+  let nAward = 0, nPrivate = 0;
   // A name held off the ready list has no card to paste into (employer.mjs).
   const held = unconfirmedEmployer(db);
   // Or one held until a date because no profile can be found yet (lead paste-hold).
@@ -215,11 +245,15 @@ export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
     ? db.prepare('SELECT person_id FROM paste_holds WHERE until > ?').pluck().all(today) : []);
   for (const p of strongWritable(db)) {
     if (p.has_profile || held.has(p.person_id) || onHold.has(p.person_id) || firms.has(p.org_id) || (unclearOnly && !seatUnclear(p))) continue;
+    const isAward = award.has(p.org_id);
+    if (isAward ? nAward >= AWARD_PASTE : nPrivate >= n) continue;
     firms.add(p.org_id);
-    out.push({ ...p, seat_unclear: seatUnclear(p) });
-    if (out.length >= n) break;
+    out.push({ ...p, seat_unclear: seatUnclear(p), award: isAward });
+    isAward ? nAward++ : nPrivate++;
+    if (nPrivate >= n && nAward >= AWARD_PASTE) break;
   }
-  return out;
+  // Private sector first; the award teams' few places follow.
+  return out.sort((a, b) => a.award - b.award);
 }
 
 // Where a person came from: the kind of the first retrieved evidence about them.
@@ -340,7 +374,8 @@ export function sourceYield(db, days = 30) {
  */
 export function liftPicks(db, { exclude = new Set(), already = 0, ok = () => true } = {}) {
   const q = pasteQueue(db).filter((p) => !exclude.has(p.person_id));
-  let room = PASTE_TARGET - already - q.length;
+  // Award teams have their own places on the list and leave these alone.
+  let room = PASTE_TARGET - already - q.filter((p) => !p.award).length;
   const firms = new Set(q.map((p) => p.org_id));
   const out = [];
   for (const band of PICK_BANDS) {

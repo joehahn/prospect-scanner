@@ -38,6 +38,7 @@ import { ratingOf } from './measures.mjs';
 import { heading, bold, dim, truncate } from './report.mjs';
 import { fetchPage } from './sources/web.mjs';
 import { nameOnPage } from './name-on-page.mjs';
+import { AWARD_RESEARCH, awardOrgIds, laneSplit } from './funnel.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/research-person.md';
@@ -93,9 +94,13 @@ else if (val('rating') || val('min')) {
                        AND e.retrieved_at >= datetime('now', '-30 days'))
        AND COALESCE((SELECT v.verdict FROM verdicts v WHERE v.person_id = j.person_id ORDER BY v.id DESC LIMIT 1), '') <> 'skip'`)
     .all().map((r) => r.person_id);
-  ids = cands.map((id) => ({ id, r: latestRating(id) }))
+  // Research-award teams have their own allowance (funnel.mjs AWARD_RESEARCH),
+  // on top of --limit, so they never take a private-sector place.
+  const orgOf = new Map(db.prepare('SELECT id, org_id FROM people').all().map((r) => [r.id, r.org_id]));
+  ids = laneSplit(cands.map((id) => ({ id, r: latestRating(id) }))
     .filter((x) => x.r != null && (want != null ? x.r === want : x.r >= min))
-    .sort((a, b) => b.r - a.r).map((x) => x.id).slice(0, Number(val('limit') ?? 20));
+    .sort((a, b) => b.r - a.r), awardOrgIds(db), Number(val('limit') ?? 20),
+    val('awards') != null ? Number(val('awards')) : AWARD_RESEARCH, (x) => orgOf.get(x.id)).map((x) => x.id);
 } else {
   console.log('Pass --rating N or --min N [--limit N], or --ids a,b,c.');
   process.exit(0);
