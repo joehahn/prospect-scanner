@@ -69,7 +69,9 @@ export const BRIEFS = [
 // rules: a new one on top for its fair look, the rest below, by views.
 // Same day: "move 2 below 5" (cards against accepts, below accepts by target).
 export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetfit', 'weekly', 'work',
-  'segments', 'offers', 'roles', 'levels', 'replies'] };
+  'segments', 'offers', 'roles', 'levels', 'replies'],
+  // 2026-12-08, the operator: "move fig 6 above 5" (cards by region above routes).
+  inbound: ['pasteshift', 'targetfit', 'inbound', 'targetcards', 'regioncards', 'sources', 'targetweeks', 'industryyield'] };
 
 export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift', 'targetfit']);
 export const sideOf = (id) => (INBOUND.has(id) ? 'inbound' : 'outbound');
