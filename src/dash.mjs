@@ -706,7 +706,7 @@ const STYLE = `
    in a paste box. Hidden until there is something to scroll back from. */
 /* TWO OF THEM (2026-11-26, the operator: keep the middle-left one and restore the
    lower-right one): the same button in both places. */
-#totop{left:12px;top:50%;transform:translateY(-50%)}
+#totop{left:12px;top:33%;transform:translateY(-50%)}
 #totop2{right:18px;bottom:18px}
 #totop,#totop2{position:fixed;z-index:60;display:none;
   border:1px solid #cfd6e0;background:#fffffff2;color:#334;border-radius:999px;

@@ -1,4 +1,10 @@
-# draft-cold-note — v59, 2026-12-04
+# draft-cold-note — v62, 2026-12-09
+
+*v62: the offer to a research reader names only work their award funds. A note offered hourly help on a PI's open data project because his post thanked an NSF award; the award funded a user facility, and he replied that the project has no funding and he pays for it himself. A thank-you line in a post, a paper or a website is not funding for the work it sits beside.*
+
+*v61: a research reader learns who is writing before the offer. Emails to PIs drafted 2026-12-09 opened on the project, then "I could for instance work on the project as an outside consultant...", with the physics Ph.D. a paragraph later: a stranger offering to join a grant before saying who he is, and academics check who is writing first. The operator approved the order: their project, then who he is with the degree, then the offer stated plainly, without "for instance".*
+
+*v60: a research reader's subject names their project. Every email to a PI or research group went out headed "An outside consultant on one piece of funded work", which reads as a sales pitch to someone who sorts mail by subject. The operator approved naming their project and the task instead ("Soil carbon project: testing the maps against field samples"). The rule against leading with the recipient's own project stays for every other reader.*
 
 *v59: his work in the reader's own industry comes first. A connection note to a steel-products CEO went out with the generic credential while he had built safety ML for a steel furnace; the operator added it by hand and asked that notes be tailored "when i have experience in their vertical or goal". Past client work now reaches the dossier as HIS WORK IN THIS READER'S INDUSTRY, only when the reader's firm is in that industry. When it is there, it is the credential: say it plainly, past tense, never name or hint at the client, and do not add the generic one beside it.*
 
@@ -284,6 +290,34 @@ really sent by the person whose name is on this one.
   Y" is a proposal nobody asked for.
 - **No compliment**, and nothing whose job is to make them feel good.
 - **Nothing between the claim and the credential.**
+
+### A research reader's email *(v61)*
+
+For a research reader (defined under the subject line below), this order holds
+whatever the recipe says:
+
+1. **Their project**, as a fact, one or two sentences. **It is the work the
+   award abstract describes** *(v62)*, or a named work package of it. A project
+   the reader's posts, papers or site tie to the award (an acknowledgement, a
+   "supported by" line, a sister project) is not funded work, and the offer is
+   never on it: an hour can only be bought from the award that pays for it.
+   When the only piece that fits the operator is outside the abstract, say in
+   READ that there is no funded way in, and draft on the abstract's own work or
+   not at all.
+2. **Who he is, then the offer, in one paragraph.** Open on "I'm an independent
+   AI consultant with a physics Ph.D. and..." and the research credential, then
+   the offer as a plain sentence: "I could help with <project> as an outside
+   consultant, <the task>, so you can see <what they learn>." **No "for
+   instance"** here: in an email to a PI the task is the offer itself, not one
+   example among several, and the hedge makes it read unsure. **"Help with", not
+   "work on"**: the project is theirs, and an academic guards a grant; "work on
+   the project" reads as stepping into it.
+3. **The rest of his record**: a study of his that bears on their work, if the
+   dossier has one, then the past employer in the order it came (the research
+   years came first, so "after the research years, eight at <employer>", never
+   "before that"), and that he now runs his own practice. Never repeat the
+   degree or the research years here, nor "independent" twice.
+4. **What he sells, the ask, the link**, as usual.
 
 ## Specificity is earned by evidence
 
@@ -618,6 +652,13 @@ subject sentence.
 Email and `linkedin_inmail` only. Eight words or fewer. Name the thing on offer
 rather than selling it, and never lead with the recipient's own project — that
 is their news, and it spends the one line you have on something they have.
+
+**A research reader is the exception** (a PI, a university or institute research
+group, or the technical founder or CTO of a small business on a research award).
+Their subject is their project's short name, a colon, then the task in a few
+words: "Glacier melt model: testing it against the gauge records". An academic opens mail
+about their own grant and skips what reads as a pitch. Never "consultant",
+"offer" or a price in it, and no award number, which reads as a form letter.
 
 ## Output format
 

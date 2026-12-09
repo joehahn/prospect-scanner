@@ -1,4 +1,6 @@
-# grade-draft — v12, 2026-11-23
+# grade-draft — v13, 2026-12-09
+
+*v13: "funded" is a claim. A note to a research reader that offers paid help on a project the award abstract does not describe asserts that work is funded when it may not be (draft-cold-note v62).*
 
 *v12: a follow-up after an accept that lists tasks, documents or agencies, or describes how the work is scoped, priced or handed over, is flagged (draft-cold-note v57).*
 
@@ -76,6 +78,13 @@ talk", "saw you speak at", "great to meet you at") asserts something that
 happened between them. It passes only when the operator's first-hand knowledge on
 file says so. Naming a talk as scheduled or published ("you're on the panel on
 the 20th", "your session on X is on the agenda") is not this, and passes.
+
+FUNDED WORK IS A CLAIM *(v13)*. When the note offers paid hours on a grant or
+award ("one piece of the funded work", "part of the <project> work"), the
+project it names must be the work the award's abstract on file describes. A
+project tied to the award only by an acknowledgement, a "supported by" line or
+the reader's own posts fails: quote the project name and say what the abstract
+funds instead.
 
 NOT claims, never flag these:
 - The sender's own credentials, rate or offer (but not a first-hand claim about
