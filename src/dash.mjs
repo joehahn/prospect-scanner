@@ -1644,7 +1644,7 @@ function acceptedPanel(db, d) {
       : `<span class="dim">${dayName(on)} ${esc(on.slice(5))}</span>`;
     return `<tr><td><b>${esc(String(r.accepted_at).slice(0, 10))}</b></td><td>${when}</td>
       <td>${who}<br><span class="dim">${esc(r.title ?? '')}</span></td>
-      <td>${esc(r.org_name)}<br>${searchLink(r.name, r.org_name, r.profile_url)}</td>
+      <td>${esc(r.org_name)}<br>${searchLink(r.name, r.org_name, r.profile_url, r.title)}</td>
       <td>${draft}</td></tr>`;
   }).join('\n');
   return `<section class="panel" id="accepted"><h2>Accepted, not yet written to</h2>
@@ -1784,7 +1784,7 @@ ${rows.length ? eventsTable(rows) : '<p class="dim">Nothing has happened since y
 function eventsTable(rows, { when = 'Accepted · your last note', first = (r) => r.accepted_at } = {}) {
   const item = (e) => `<li${e.worth ? '' : ' class="dim"'}><span class="dim">${esc(e.day)}</span> ${e.worth ? '<b>Worth a note:</b> ' : ''}${esc(e.what)}${e.after ? ` <i>(live after ${esc(e.after)})</i>` : ''}${e.url ? ` <a href="${esc(e.url)}" target="_blank" rel="noopener">source</a>` : ''}</li>`;
   return `<table><thead><tr><th>Person</th><th>${when}</th><th>What happened since</th></tr></thead><tbody>
-${rows.map((r) => `<tr${r.worth ? '' : ' style="opacity:.6"'}><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.title ?? '')}</span><br>${esc(r.org_name)} ${searchLink(r.name, r.org_name, r.profile_url)}</td>
+${rows.map((r) => `<tr${r.worth ? '' : ' style="opacity:.6"'}><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.title ?? '')}</span><br>${esc(r.org_name)} ${searchLink(r.name, r.org_name, r.profile_url, r.title)}</td>
 <td>${esc(String(first(r) ?? '').slice(0, 10))}<br><span class="dim">${esc(r.last_sent)}</span></td>
 <td><ul>${r.events.map(item).join('')}</ul></td></tr>`).join('\n')}
 </tbody></table>`;
@@ -1964,7 +1964,7 @@ function commentsPanel(db) {
         waiting.has(c.person_id) ? `<br><b>accepted ${esc(waiting.get(c.person_id).slice(5))}</b><br><span class="dim">no note yet: comment first, then the note two weekdays after</span>` : ''}</td>
       <td>${esc(c.name)}<br><span class="dim">${esc(c.title ?? '')}</span><br>${esc(c.org_name)}<br>
         <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card and their profile, each in its own tab">their card</a><br>${
-        searchLink(c.name, c.org_name, c.profile_url)}</td>
+        searchLink(c.name, c.org_name, c.profile_url, c.title)}</td>
       <td><p><b>The post</b>, starting &ldquo;${esc(String(c.post_excerpt ?? '').trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;<br>${esc(c.summary)}</p>
         <p><b>Your comment</b> ${copyBtn(c.draft_a)}</p><div class="wrapped">${esc(c.draft_a)}</div>
         <p><b>Why this comment</b><br>${esc(c.draft_why || c.why)}</p>
@@ -2161,7 +2161,12 @@ function searchFirm(org) {
     .map((s) => s.replace(/\s+/g, ' ').trim())
     .filter((s) => s && !/^(inc|llc|ltd|plc|corp|co|ssb|n\.?a|national association|(state|commonwealth) of .+)\.?$/i.test(s));
   const unit = /^(office|division) of /i;
-  const firm = parts.length > 1 && unit.test(parts[0]) && parts[1].split(' ').length > 1 ? parts[1] : (parts[0] ?? '');
+  // A research team is filed as "<PI> group, <university>". The first part is
+  // the PI's own name, so the search read "Jane Doe Jane Doe" and missed; the
+  // university is the firm (2026-12-09).
+  const team = / group$/i;
+  const firm = parts.length > 1 && (team.test(parts[0]) || (unit.test(parts[0]) && parts[1].split(' ').length > 1))
+    ? parts[1] : (parts[0] ?? '');
   return firm.replace(/\s+(inc|llc|ltd|plc|corp|corporation|co|a\/s|ag|sa|se|nv|group|holdings)\.?$/i, '').trim();
 }
 
@@ -2195,13 +2200,25 @@ const isProfile = (u) => /linkedin\.com\/in\//i.test(String(u ?? ''));
 // of twenty cards left twenty LinkedIn tabs open, each a heavy page, and the
 // operator's browser grew slow to render LinkedIn. A named target sends every
 // click to the same tab.
-function searchLink(name, org, profileUrl) {
+function searchLink(name, org, profileUrl, title) {
   if (isProfile(profileUrl)) {
-    return `<a class="search" href="${esc(profileUrl)}" target="linkedin" rel="noopener">open profile</a>`;
+    return `<a class="search" href="${esc(profileUrl)}" target="linkedin" rel="noopener">open profile</a> ${webSearchLink(name, org, title)}`;
   }
   const q = encodeURIComponent(`${searchName(name)} ${searchFirm(org)}`.trim());
   const href = `https://www.linkedin.com/search/results/people/?keywords=${q}`;
-  return `<a class="search" href="${esc(href)}" target="linkedin" rel="noopener">search LinkedIn</a>`;
+  return `<a class="search" href="${esc(href)}" target="linkedin" rel="noopener">search LinkedIn</a> ${webSearchLink(name, org, title)}`;
+}
+
+// A WEB SEARCH FOR THE PROFILE (2026-12-09, the operator: searching Google for
+// "<name> <title>, <firm> linkedin" lands on the right profile more often than
+// LinkedIn's own search, and often turns up a homepage with more facts). A link
+// he clicks, opened in his browser; nothing here fetches it. The title goes in
+// only as a rank ("Assistant Professor", "CEO"), never a long award title.
+const RANK = /\b((?:assistant|associate|full|research|clinical)\s+)?professor\b|\b(ceo|cto|coo|cio|cfo|founder|co-?founder|president|director)\b/i;
+function webSearchLink(name, org, title) {
+  const rank = String(title ?? '').match(RANK)?.[0] ?? '';
+  const words = [searchName(name), rank, searchFirm(org), 'linkedin'].filter(Boolean).join(' ');
+  return `<a class="search" href="https://www.google.com/search?q=${esc(encodeURIComponent(words))}" target="websearch" rel="noopener">search Google</a>`;
 }
 
 // THE READY QUEUE. Added 2026-09-25.
@@ -2376,7 +2393,7 @@ ${balanceForm}</section>`;
   ${whatTheyDo(p)}
   ${pastedLine(p)}
   ${blindFacts(p)}
-  <p class="lookup">${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url)} ·
+  <p class="lookup">${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)} ·
     <a href="index.html#p-${esc(p.person_id)}">full card, if they are on the main list</a></p>
   ${pastedQ.get(p.person_id)?.at ? pasteBox(p).replace('<b>Paste a profile</b>', '<b>Paste again</b>') : pasteBox(p)}
   ${verdictBox(p, null, { blind: true })}
@@ -2432,7 +2449,7 @@ ${balanceForm}</section>`;
   <p class="meta"><span class="firm">${esc(p.org_name ?? '')}</span> · ${esc(ranker)} ${match}${(() => {
     const away = outsideCountries(biz(), { country: p.country, location: p.location, kind: p.org_kind });
     return away ? ` · <span class="flag">outside your countries (${esc(away)})</span>` : ''; })()}
-    · ${searchLink(p.name, p.org_name, p.profile_url)}</p>
+    · ${searchLink(p.name, p.org_name, p.profile_url, p.title)}</p>
   ${whatTheyDo(p)}
   ${d.threadLine?.(p.person_id) ?? ''}
   ${d.rolesLine?.(p.person_id) ?? ''}
@@ -2444,7 +2461,7 @@ ${balanceForm}</section>`;
     <li>Need: ${cited(pick.need_why)}</li><li>Owner: ${cited(pick.owner_why)}</li>
     <li>Value: ${cited(pick.value_why)}</li>${pick.against_example
       ? `<li>Against the examples: ${cited(pick.against_example)}</li>` : ''}</ul></details>
-  <p class="lookup">${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url)}</p>
+  <p class="lookup">${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}</p>
   ${pastedQ.get(p.person_id)?.at ? pasteBox(p).replace('<b>Paste a profile</b>', '<b>Paste again</b>') : pasteBox(p)}
   ${verdictBox(p, mine)}
   ${reachLine(pFull(p), d)}
@@ -2968,7 +2985,7 @@ function pastePanel(db, hasCard = () => true) {
   const askedHtml = askedList.length ? `<p class="lead"><b>Asked for:</b></p>
 <ol>${askedList.map((p) => `<li>${pasteCardLink(p)} ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}
-  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url)}</li>`).join('')}</ol>` : '';
+  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}</li>`).join('')}</ol>` : '';
   const q = pasteQueue(db).filter((p) => !askedIds.has(p.person_id));
   // Worth a paste picks fill the list to its target, after the 3+ (liftPicks).
   const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size, ok: hasCard });
@@ -3693,7 +3710,7 @@ function cards(list, cfg, d) {
       ${status === 'in_flight' ? '' : judgeBlock(j)}
       <p class="lookup"><code>${nameFirm(p.name, p.org_name)}</code>
         <button class="copy" data-copy="${esc(lookup)}">copy</button>
-        ${searchLink(p.name, p.org_name, p.profile_url)}
+        ${searchLink(p.name, p.org_name, p.profile_url, p.title)}
         <span class="dim">${esc(p.title ?? 'title unknown')}</span></p>
       ${verdictBox(p, (d.backstory ?? d).verdictsByPerson?.get(p.person_id) ?? null)}
       <p class="meta"><span class="firm">${esc(p.org_name)}</span> · ${esc(p.org_kind ?? 'kind unknown')}
@@ -4200,7 +4217,7 @@ ${d.releasing.map((r) => `<tr><td><b>${esc(r.release_after)}</b></td>
   <td>${esc(r.name)}<br><span class="dim">${esc(r.title ?? '')}</span>
     <p class="lookup"><code>${nameFirm(r.name, r.org_name)}</code>
     <button class="copy" data-copy="${esc(`${r.name} ${r.org_name}`)}">copy</button>
-    ${searchLink(r.name, r.org_name, r.profile_url)}</p></td>
+    ${searchLink(r.name, r.org_name, r.profile_url, r.title)}</p></td>
   <td>${esc(r.org_name)}</td><td>${esc(r.condition ?? '')}</td></tr>`).join('')}
 </tbody></table></section>` : ''}`);
 
