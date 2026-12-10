@@ -434,29 +434,73 @@ ${src.map((r) => `<tr><td>${esc(r.route)}</td><td class="num">${r.found}</td><td
     if (fit.length >= 2) {
       panels.targetfit = {
         title: `Cards against accepts, by target`,
-        caption: `Each dot is a target: new cards in the last ${CARD_DAYS} days across on a log scale, connection requests accepted up (counting those at least ${ACCEPT_DAYS} days old), with a bar for where the true rate likely lies. Blue is a buyer target, orange a situation target; hollow dots have under ${MIN_GROUP} requests, so their rate is a guess. The dashed line is all requests, ${overall == null ? 'none yet' : pct(overall)}. Top left accepts well on few cards, so widen; bottom right is many cards accepting poorly.${noCards.length ? ` No new cards, so not drawn: ${noCards.join(', ')}.` : ''}`,
+        caption: `Each dot is a target: new cards in the last ${CARD_DAYS} days across on a log scale, connection requests accepted up (counting those at least ${ACCEPT_DAYS} days old), with a bar for where the true rate likely lies. Blue is a buyer target, orange a situation target; hollow dots have under ${MIN_GROUP} requests, so their rate is a guess. The dashed line is all requests, ${overall == null ? 'none yet' : pct(overall)}. Top left accepts well on few cards, so widen; bottom right is many cards accepting poorly. The axis stops at 50%; a triangle on the top edge is a target above it, its rate in brackets.${noCards.length ? ` No new cards, so not drawn: ${noCards.join(', ')}.` : ''}`,
         height: 420,
       };
       scripts.push(`{ const f = ${J(fit)};
   const lmax = Math.log10(Math.max(...f.map((g) => g.cards)));
   const xmax = 10 ** (lmax + 0.15);
-  Plotly.newPlot('c-targetfit', [{ type:'scatter', mode:'markers+text', x: f.map((g) => g.cards), y: f.map((g) => g.rate),
-    // A long label breaks onto two lines at the space nearest its middle (the operator: "add CR to narrow dot label").
-    text: f.map((g) => { const t = g.label; if (t.length <= 28) return t;
-      const sp = [...t.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0];
-      return sp == null ? t : t.slice(0, sp) + '<br>' + t.slice(sp + 1); }),
-    // Labels right of the dot; left past the middle, and above a dot whose label would run into a neighbor's.
-    textposition: f.map((g) => Math.log10(g.cards) > lmax * 0.7 ? 'middle left'
-      : f.some((h) => h !== g && h.cards > g.cards && Math.log10(h.cards / g.cards) < lmax * 0.3 && Math.abs(h.rate - g.rate) < 0.03) ? 'bottom center' : 'middle right'), textfont:{size:11.5, color: dark ? '#c3c2b7' : '#52514e'}, cliponaxis:false,
+  // ACCEPTED RUNS 0 TO 50% (2026-12-10, the operator), so the crowd of targets
+  // near the dashed line spreads out. A target above 50% sits on the top edge as
+  // an up-triangle, its label carrying the real rate, so it stays visible.
+  const YMAX = 0.5, over = (g) => g.rate > YMAX, yOf = (g) => Math.min(g.rate, YMAX);
+  // A long label breaks onto two lines at the space nearest its middle (the operator: "add CR to narrow dot label").
+  const labelOf = (g) => { const t = over(g) ? g.label + ' (' + Math.round(g.rate * 100) + '%)' : g.label; if (t.length <= 28) return t;
+    const sp = [...t.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0];
+    return sp == null ? t : t.slice(0, sp) + '<br>' + t.slice(sp + 1); };
+  const ink = dark ? '#c3c2b7' : '#52514e';
+  Plotly.newPlot('c-targetfit', [{ type:'scatter', mode:'markers', x: f.map((g) => g.cards), y: f.map(yOf), cliponaxis:false,
+    text: f.map(labelOf),
     customdata: f.map((g) => [g.k, g.n]),
-    marker:{size:11, color: f.map((g) => g.thin ? 'rgba(0,0,0,0)' : pal[g.color]), line:{width:2, color: f.map((g) => pal[g.color])}},
-    error_y:{type:'data', symmetric:false, array: f.map((g) => g.range[1] - g.rate), arrayminus: f.map((g) => g.rate - g.range[0]),
+    marker:{size:11, symbol: f.map((g) => over(g) ? 'triangle-up' : 'circle'), color: f.map((g) => g.thin ? 'rgba(0,0,0,0)' : pal[g.color]), line:{width:2, color: f.map((g) => pal[g.color])}},
+    error_y:{type:'data', symmetric:false, array: f.map((g) => Math.max(0, Math.min(g.range[1], YMAX) - yOf(g))), arrayminus: f.map((g) => yOf(g) - g.range[0]),
       color: dark ? '#8f8e88' : '#a3a29c', thickness:1.5, width:0},
     hovertemplate:'%{text}<br>%{x} cards<br>%{y:.0%} accepted (%{customdata[0]} of %{customdata[1]})<extra></extra>' }],
-    layoutFor({ margin:{l:10, r:24, t:10, b:44}, showlegend:false,
+    layoutFor({ margin:{l:10, r:24, t:28, b:44}, showlegend:false,
       xaxis:{type:'log', range:[Math.log10(Math.min(...f.map((g) => g.cards)) * 0.8), Math.log10(xmax)], tickvals:[1,2,5,10,20,50,100,200,500], ticktext:['1','2','5','10','20','50','100','200','500'], gridcolor:grid, title:{text:'new cards, last ${CARD_DAYS} days'}, zeroline:false},
-      yaxis:{tickformat:'.0%', rangemode:'tozero', gridcolor:grid, title:{text:'accepted'}, automargin:true},
-      shapes: ${overall == null ? '[]' : `[{type:'line', y0:${overall}, y1:${overall}, xref:'paper', x0:0, x1:1, line:{dash:'dash', width:1.5, color: dark ? '#c3c2b7' : '#52514e'}}]`} }), cfgP); }`);
+      yaxis:{tickformat:'.0%', range:[0, YMAX], gridcolor:grid, title:{text:'accepted'}, automargin:true},
+      shapes: ${overall == null ? '[]' : `[{type:'line', y0:${overall}, y1:${overall}, xref:'paper', x0:0, x1:1, line:{dash:'dash', width:1.5, color: dark ? '#c3c2b7' : '#52514e'}}]`} }), cfgP).then(() => {
+  // LABELS PLACED SO THEY DO NOT OVERLAP (2026-12-10, the operator). Each label
+  // tries eight spots around its dot, nearest first, then the same spots further
+  // out, and takes the first that clears every dot and every label placed so far.
+  const gd = document.getElementById('c-targetfit');
+  const place = () => {
+    const L = gd._fullLayout, xa = L.xaxis, ya = L.yaxis;
+    const W = xa._length, H = ya._length;
+    const pts = f.map((g) => ({ g, px: xa.l2p(Math.log10(g.cards)), py: ya.l2p(yOf(g)), t: labelOf(g) }));
+    const box = (t) => { const ls = t.split('<br>'); return { w: Math.max(...ls.map((l) => l.length)) * 6.4 + 4, h: ls.length * 14 + 2 }; };
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const dots = pts.map((p) => ({ x: p.px - 7, y: p.py - 7, w: 14, h: 14 }));
+    const taken = [];
+    const order = [...pts].sort((a, b) => a.px - b.px);
+    const anns = [];
+    for (const p of order) {
+      const { w, h } = box(p.t);
+      let best = null;
+      for (const r of [9, 18, 30, 44]) {
+        const spots = [[r, 0, 'left', 'middle'], [-r, 0, 'right', 'middle'], [0, -r, 'center', 'bottom'], [0, r, 'center', 'top'],
+          [r * 0.7, -r * 0.7, 'left', 'bottom'], [r * 0.7, r * 0.7, 'left', 'top'], [-r * 0.7, -r * 0.7, 'right', 'bottom'], [-r * 0.7, r * 0.7, 'right', 'top']];
+        for (const [dx, dy, xan, yan] of spots) {
+          const x = p.px + dx - (xan === 'left' ? 0 : xan === 'right' ? w : w / 2);
+          const y = p.py + dy - (yan === 'top' ? 0 : yan === 'bottom' ? h : h / 2);
+          const b = { x, y, w, h };
+          if (x < -8 || x + w > W + 20 || y < -26 || y + h > H + 4) continue;
+          if (taken.some((t) => hit(b, t)) || dots.some((d) => hit(b, d))) continue;
+          best = { dx, dy, xan, yan, b }; break;
+        }
+        if (best) break;
+      }
+      best ??= { dx: 9, dy: 0, xan: 'left', yan: 'middle', b: null };
+      if (best.b) taken.push(best.b);
+      anns.push({ x: Math.log10(p.g.cards), y: yOf(p.g), xref: 'x', yref: 'y', text: p.t, showarrow: false,
+        xshift: best.dx, yshift: -best.dy, xanchor: best.xan, yanchor: best.yan, align: best.xan === 'right' ? 'right' : 'left',
+        font: { size: 11.5, color: ink } });
+    }
+    Plotly.relayout(gd, { annotations: anns });
+  };
+  place();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(place, 250); });
+}); }`);
     }
 
     // 15. Inbound Figure 2 over time (the operator, 2026-11-20). A table, not lines:
