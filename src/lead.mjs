@@ -2646,10 +2646,11 @@ async function awards(db, cfg, args) {
   const floorAny = Math.min(floorUni, c.min_usd_business ?? 25e4);
   const skip = c.exclude ? new RegExp(c.exclude, 'i') : null;
 
-  // USAspending lags: agencies report an award weeks after it starts, and a
+  // USAspending lags: agencies report an award weeks after it starts (Defense
+  // about 90 days, by policy), and a
   // contract's description is a line, so topic words rarely match it. It gets
   // a longer lookback and its own terms (SBIR, STTR); NSF has the abstracts.
-  const usaSince = new Date(Date.now() - (num(args['usa-days']) ?? c.usaspending_days ?? 45) * 864e5).toISOString().slice(0, 10);
+  const usaSince = new Date(Date.now() - (num(args['usa-days']) ?? c.usaspending_days ?? 150) * 864e5).toISOString().slice(0, 10);
   const pulls = [...c.keywords.map((k) => [nsfAwards, k, since]),
     ...(c.usaspending_keywords ?? ['SBIR', 'STTR']).map((k) => [usaspendingAwards, k, usaSince])];
   const found = new Map();

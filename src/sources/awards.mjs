@@ -75,16 +75,20 @@ const CONTRACTS = ['A', 'B', 'C', 'D'];
  * one keyword, at or above `minUsd`. Grants to any recipient; contracts only
  * to small businesses, since the large primes hold their own benches.
  */
-export async function usaspendingAwards(keyword, since, { minUsd = 0, limit = 100 } = {}) {
+// PAGES (2026-12-10). One page of 100, sorted by amount, was filled by old
+// awards with recent modifications once the lookback grew to cover Defense,
+// which publishes its contracts about 90 days late.
+export async function usaspendingAwards(keyword, since, { minUsd = 0, limit = 100, pages = 5 } = {}) {
   const today = localDate();
   const out = [];
   for (const [codes, extra] of [[GRANTS, {}], [CONTRACTS, { recipient_type_names: ['small_business'] }]]) {
+   for (let page = 1; page <= pages; page++) {
     const body = {
       filters: { time_period: [{ start_date: since, end_date: today }], award_type_codes: codes,
         keywords: [keyword], award_amounts: [{ lower_bound: minUsd }], ...extra },
       fields: ['Award ID', 'Recipient Name', 'Award Amount', 'Description', 'Start Date', 'End Date',
         'Awarding Agency', 'Awarding Sub Agency', 'Place of Performance State Code', 'generated_internal_id'],
-      limit, sort: 'Award Amount', order: 'desc',
+      limit, page, sort: 'Award Amount', order: 'desc',
     };
     const d = await getJson('https://api.usaspending.gov/api/v2/search/spending_by_award/',
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -99,6 +103,8 @@ export async function usaspendingAwards(keyword, since, { minUsd = 0, limit = 10
         url: `https://www.usaspending.gov/award/${encodeURIComponent(r.generated_internal_id)}`,
       });
     }
+    if (!d?.page_metadata?.hasNext) break;
+   }
   }
   return out;
 }
