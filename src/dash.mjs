@@ -3285,7 +3285,11 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
   const svc = esc(draft?.package_id ?? p.service_id ?? '');
   // A draft already sent does not choose the next channel: after an accepted
   // connection note the box offered another connection note, and Draft wrote one.
-  const ch = draft?.channel ?? preferred ?? noteDefault(p);
+  // AN OLD DRAFT'S CHANNEL HAS TO STILL BE POSSIBLE (2026-12-10): a message drafted
+  // when the card said 1st degree opened the box on "Message to a 1st-degree
+  // connection" for a 3rd-degree commissioner.
+  const usable = (c) => c && !(c === 'linkedin_message' && String(p?.degree ?? '') !== '1');
+  const ch = (usable(draft?.channel) ? draft.channel : null) ?? preferred ?? noteDefault(p);
   const sel = (v, label) => `<option value="${v}"${ch === v ? ' selected' : ''}>${label}</option>`;
   // WHO IT GOES TO, when it is an email: the address on file, or the guessed one
   // marked as a guess, with a copy button for the mail client.
@@ -3497,7 +3501,7 @@ function statusOfCard(p) {
 }
 
 /** The judge's call on a card, the same fields Ready shows. */
-function judgeBlock(j) {
+function judgeBlock(j, p = null, d = null) {
   if (!j) return '<p class="meta dim">Not judged yet. The daily run judges people a few at a time; '
     + '<code>npm run judge -- --person &lt;id&gt;</code> does one now.</p>';
   const k = j.pick;
@@ -3505,7 +3509,9 @@ function judgeBlock(j) {
       <p class="meta">Need <b>${esc(k.need ?? '')}</b> · Owner <b>${esc(k.owner ?? '')}</b>${
         k.better_recipient ? ` (→ ${esc(k.better_recipient)})` : ''} · Value <b>${esc(k.value ?? '')}</b> · ${
         k.timing_days == null ? 'no dated event' : esc(timingText(k.timing_days, k.timing_what))} · ${
-        esc(k.reach ?? '')}</p>`;
+        // THE RULES' CHANNEL, NOT THE JUDGE'S WORDS (2026-12-10): the judge's own
+        // "InMail, active on LinkedIn" contradicted the Reach by line below it.
+        esc(p && d ? sendChannel(p, d) : (k.reach ?? ''))}</p>`;
 }
 
 /** One card per prospect. */
@@ -3716,7 +3722,7 @@ function cards(list, cfg, d) {
         esc(abroad)} for a firm of this kind</li></ul></div>` : ''}
       ${cooling.length ? `<div class="blocked"><h4>Cooling off</h4><ul>${
         cooling.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>` : ''}
-      ${status === 'in_flight' ? '' : judgeBlock(j)}
+      ${status === 'in_flight' ? '' : judgeBlock(j, p, d)}
       <p class="lookup"><code>${nameFirm(p.name, p.org_name)}</code>
         <button class="copy" data-copy="${esc(lookup)}">copy</button>
         ${searchLink(p.name, p.org_name, p.profile_url, p.title)}
