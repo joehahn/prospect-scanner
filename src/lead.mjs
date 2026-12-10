@@ -2659,7 +2659,7 @@ async function awards(db, cfg, args) {
     } catch (e) { console.log(dim(`  ${fetcher.name} "${k}": ${String(e.message).slice(0, 100)}`)); }
   }
   // A university's award under its floor is dropped before anyone reads it.
-  const uni = /universit|college|regents|institute of technology|research foundation|board of trustees|\bsuny\b/i;
+  const uni = /universit|college|regents|institute of technology|research institute|higher education|observatory|research foundation|board of trustees|\bsuny\b/i;
   const onFile = new Set(db.prepare(`SELECT source_url FROM evidence WHERE kind = 'contract_award'`).all().map((r) => r.source_url));
   const fresh = [...found.values()].filter((a) => /^[A-Z]{2}$/.test(String(a.state ?? ''))
     && !onFile.has(a.url) && !(skip && skip.test(`${a.recipient} ${a.title} ${a.text}`))
@@ -2698,7 +2698,8 @@ async function awards(db, cfg, args) {
     } catch (e) { console.log(dim(`  skipped ${a.recipient}: ${String(e.message).slice(0, 100)}`)); continue; }
     cost += r.cost_usd ?? 0;
     const d = r.data ?? {};
-    const floor = d.recipient_type === 'university' ? floorUni : floorAny;
+    // A nonprofit research institute carries a university's overhead, so it gets its floor too.
+    const floor = ['university', 'nonprofit'].includes(d.recipient_type) ? floorUni : floorAny;
     const why = !d.in_scope ? 'out of scope' : d.clearance_likely ? 'clearance' : d.recipient_type === 'large_firm' ? 'large firm'
       : d.recipient_type === 'government' ? 'government'
       : d.team_scale === 'single_pi' && ['university', 'nonprofit'].includes(d.recipient_type) ? 'one investigator'

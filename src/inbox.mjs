@@ -159,6 +159,11 @@ const theirViewButton = (rel) => `<a href="http://${REMOTE}:${PORT}/${encodeURI(
 // background color ... so i can tell at a glance which I'm looking at").
 const ASSISTANT_TINT = `<style>html,body{background:#eefaf3 !important}
 @media (prefers-color-scheme: dark){html,body{background:#14241b !important}}</style>`;
+// HER PASTE LIST HAS NO RESEARCH-AWARD NAMES (2026-12-09, the operator: "i dont
+// want michele to have to deal with pasting academic profiles"). dash.mjs marks
+// them; her copy of the page, and of the live panel, drops them.
+const herPasteList = (html) => html.replace(/<li class="pa-award">[\s\S]*?<\/li>/g, '')
+  .replace(/<span class="pa-n" data-asst="(\d+)">\d+<\/span>/g, '$1');
 const forViewer = (html, assistant, rel = 'ready.html') => (!assistant
   ? (REMOTE ? html.replace(/<body[^>]*>/, (m) => m + notesPanel(`/${rel}`) + refusalPanel(`/${rel}`))
     .replace(/<\/body>(?![\s\S]*<\/body>)/, `${theirViewLink(rel)}</body>`) : html)
@@ -169,7 +174,7 @@ const forViewer = (html, assistant, rel = 'ready.html') => (!assistant
       (m, a, close, rest) => `${a}${theirViewButton(rel)}${close}${rest}`)
   // Her note box goes at the TOP: at the bottom it sat under every card, ~45 MB
   // down index.html, where no one would ever reach it (2026-11-18).
-  : html.split(LOCAL_HOST).join('').replace(/<body[^>]*>/, (m) => m + herNotes(rel))
+  : herPasteList(html.split(LOCAL_HOST).join('')).replace(/<body[^>]*>/, (m) => m + herNotes(rel))
     .replace(/<\/body>(?![\s\S]*<\/body>)/, `${ASSISTANT_TINT}${ASSISTANT_VIEW}</body>`));
 
 // The script goes last in the body, where the body it appends to exists.
@@ -457,11 +462,33 @@ function herNotes(rel) {
   const rows = db.prepare(`SELECT * FROM assistant_notes WHERE created_at >= datetime('now', '-7 days') ORDER BY id DESC LIMIT 8`).all();
   const list = rows.map((n) => `<div style="border-top:1px solid #b9dcc6;padding:6px 0"><div style="white-space:pre-wrap">${esc(n.text)}</div>
 <div style="margin-top:3px;${n.reply ? '' : 'opacity:.7'}">${n.reply ? `<b>${esc(n.reply_by === 'claude' ? `Claude (for ${OPERATOR_NAME})` : OPERATOR_NAME)}:</b> <span style="white-space:pre-wrap">${esc(n.reply)}</span>` : (n.done_at ? 'Done.' : 'Waiting for a reply.')}</div></div>`).join('');
-  return `<details style="margin:8px 16px 12px;padding:10px 14px;border:1px solid #b9dcc6;border-radius:6px;background:#f7fdf9;font:14px system-ui,sans-serif"${rows.some((n) => n.reply && !n.done_at) ? ' open' : ''}>
+  return `<details id="her-notes" style="margin:8px 16px 12px;padding:10px 14px;border:1px solid #b9dcc6;border-radius:6px;background:#f7fdf9;font:14px system-ui,sans-serif"${rows.some((n) => n.reply && !n.done_at) ? ' open' : ''}>
 <summary style="cursor:pointer;font-weight:600">Note to ${esc(OPERATOR_NAME)}${rows.length ? ` (${rows.length} this week${rows.filter((n) => n.reply).length ? `, ${rows.filter((n) => n.reply).length} answered` : ''})` : ''}</summary>
 <div style="opacity:.75;font-size:13px;margin:4px 0">Goes to ${esc(OPERATOR_NAME)}. Paste problems may be answered right away by Claude, the AI tool ${esc(OPERATOR_NAME)} uses to run this; anything else waits for ${esc(OPERATOR_NAME)}.</div>
-${list}${noteForm(null, `/${rel}`, 'A snag, a question, a card that looks wrong ...')}</details>`;
+${list}${noteForm(null, `/${rel}`, 'A snag, a question, a card that looks wrong ...')}</details>${HER_NOTES_LIVE}`;
 }
+
+// A REPLY ARRIVES WITHOUT A RELOAD (2026-12-09, the operator: "can her db
+// auto-refresh when the answer is known"). While a note of hers waits, the page
+// asks every 20 seconds for the notes panel and swaps it in when it changed,
+// open, so the answer shows where she asked. Never while she is typing a note.
+const HER_NOTES_LIVE = `<script>(() => {
+  const waiting = () => (document.getElementById('her-notes')?.textContent || '').includes('Waiting for a reply.');
+  const tick = async () => {
+    if (!waiting()) return;
+    const cur = document.getElementById('her-notes');
+    const box = cur.querySelector('textarea');
+    if (box && (box.value.trim() || document.activeElement === box)) return setTimeout(tick, 20000);
+    try {
+      const html = await (await fetch('/her-notes?rel=' + encodeURIComponent(location.pathname.slice(1) || 'ready.html'), { cache: 'no-store' })).text();
+      const t = document.createElement('template'); t.innerHTML = html.trim();
+      const next = t.content.getElementById('her-notes');
+      if (next && next.textContent !== cur.textContent) { next.open = true; cur.replaceWith(next); }
+    } catch {}
+    setTimeout(tick, 20000);
+  };
+  setTimeout(tick, 20000);
+})();</script>`;
 
 // On his pages: her notes still open.
 function notesPanel(back) {
@@ -506,7 +533,8 @@ async function moreToPaste(assistant) {
                           AND e.kind = 'operator_profile' AND e.retrieved_at >= a.asked_at)
         AND a.person_id NOT IN (SELECT person_id FROM outreach WHERE person_id IS NOT NULL)`).pluck().all());
   const shown = new Set(pasteQueue(db).filter((p) => !asked.has(p.person_id)).map((p) => p.person_id));
-  const next = pasteQueue(db, 80).filter((p) => !asked.has(p.person_id) && !shown.has(p.person_id)).slice(0, 5);
+  const next = pasteQueue(db, 80).filter((p) => !asked.has(p.person_id) && !shown.has(p.person_id)
+    && !(assistant && p.award)).slice(0, 5);
   const at = new Date().toISOString();
   const ins = db.prepare(`INSERT INTO paste_asks (person_id, asked_at, note) VALUES (?, ?, ?)
       ON CONFLICT(person_id) DO UPDATE SET asked_at = excluded.asked_at, note = excluded.note`);
@@ -830,7 +858,9 @@ async function runDraft(args, person, finish = () => {}) {
     // panel is part of the static page, not a card, and it kept saying "no draft
     // yet" under five drafts written from its own buttons. A 1st-degree message
     // asks for the shared rebuild, so drafts made together still rebuild once.
-    if (channel === 'linkedin_message') await rebuild();
+    // The channel is read from the draft command's own arguments: runDraft has no
+    // `channel` in scope, and until 2026-12-09 this line threw after every draft.
+    if (args[args.indexOf('--channel') + 1] === 'linkedin_message') await rebuild();
   })().catch((e) => console.log(`  grade after draft failed: ${String(e.message).slice(0, 160)}`));
   return out.trim();
 }
@@ -886,6 +916,7 @@ function handle(req, res) {
       const ids = String(url.searchParams.get('ids') ?? '').split(',').map((x) => x.trim())
         .filter((x) => /^[\w.-]+$/.test(x)).slice(0, 200);
       freshCards(ids).then((j) => {
+        if (assistant && j.panels?.['ready-paste']) j.panels['ready-paste'] = herPasteList(j.panels['ready-paste']);
         const out = assistant ? JSON.stringify(j).split(LOCAL_HOST).join('') : JSON.stringify(j);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(out);
       }).catch((e) => {
@@ -895,6 +926,11 @@ function handle(req, res) {
       return;
     }
     if (url.pathname === '/paste') return send(page(db));
+    if (url.pathname === '/her-notes') {
+      const rel = String(url.searchParams.get('rel') ?? 'ready.html').replace(/[^\w.\/-]/g, '');
+      return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        .end(herNotes(rel).replace(/<script>[\s\S]*<\/script>$/, ''));
+    }
     if (serveDash(req, res, url, assistant)) return;
     return send(page(db));
   }

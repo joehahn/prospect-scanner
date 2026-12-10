@@ -2977,15 +2977,22 @@ or once you mark it Wouldn't.</p>
 <ol>${mine.map((id) => item(id, true)).join('')}${auto.map((id) => item(id, false)).join('')}</ol></section>`;
 }
 
+// NOT THE ASSISTANT'S (2026-12-09, the operator: "i dont want michele to have
+// to deal with pasting academic profiles"). A research-award name on the paste
+// list is marked, and her view of the page (inbox.mjs forViewer) leaves it out;
+// the count she sees is the one in data-asst.
+const pasteItem = (award, inner) => `<li${award ? ' class="pa-award"' : ''}>${inner}</li>`;
+
 function pastePanel(db, hasCard = () => true) {
+  const awardOrgs = awardOrgIds(db);
   const askedIds = askedToPaste(db);
   const askedList = askedIds.size ? db.prepare(`SELECT p.id person_id, p.name, p.title, o.name org_name, p.org_id, p.profile_url
       FROM people p LEFT JOIN orgs o ON o.id = p.org_id WHERE p.id IN (${[...askedIds.keys()].map(() => '?').join(',')})`)
     .all(...askedIds.keys()).sort((a, b) => askedIds.get(a.person_id) - askedIds.get(b.person_id)) : [];
   const askedHtml = askedList.length ? `<p class="lead"><b>Asked for:</b></p>
-<ol>${askedList.map((p) => `<li>${pasteCardLink(p)} ·
+<ol>${askedList.map((p) => pasteItem(awardOrgs.has(p.org_id), `${pasteCardLink(p)} ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}
-  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}</li>`).join('')}</ol>` : '';
+  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}`)).join('')}</ol>` : '';
   const q = pasteQueue(db).filter((p) => !askedIds.has(p.person_id));
   // Worth a paste picks fill the list to its target, after the 3+ (liftPicks).
   const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size, ok: hasCard });
@@ -2993,19 +3000,21 @@ function pastePanel(db, hasCard = () => true) {
 held back for thin evidence, in a seat that owns the work. Their cards are under Worth a paste below.</p>
 <ol>${lifts.map((p) => `<li>${pasteCardLink(p)} · ${p.band.from}/5 ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}</li>`).join('')}</ol>` : '';
+  const theirs = askedList.filter((p) => !awardOrgs.has(p.org_id)).length + q.filter((p) => !p.award).length + lifts.length;
+  const count = (n) => `<span class="pa-n" data-asst="${theirs}">${n}</span>`;
   if (askedHtml && !q.length && !lifts.length) {
-    return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${askedList.length}</h2>${OPEN_ALL}${askedHtml}</section>`;
+    return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${count(askedList.length)}</h2>${OPEN_ALL}${askedHtml}</section>`;
   }
   if (!q.length && !lifts.length) {
     return '<section class="panel" id="ready-paste"><h2>Profiles to paste</h2><p class="lead">None. Everyone rated 3+ '
       + `has a profile on file. The morning run adds new people; check back after it.</p><p>${MORE_TO_PASTE}</p></section>`;
   }
-  return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${askedList.length + q.length + lifts.length}</h2>${OPEN_ALL}${askedHtml}
+  return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${count(askedList.length + q.length + lifts.length)}</h2>${OPEN_ALL}${askedHtml}
 <p class="lead">The strongest rated 3+ with no profile on file, one per firm. A pasted profile gets
 them judged again; drafting is yours, from their card. Those marked <i>settle the seat</i> were rated on a title alone, or on a
 seat the judge doubts owns the work: the profile decides whether they are the right person.</p>
-<ol>${q.map((p) => `<li>${pasteCardLink(p)} · ${p.rating}/5 ·
-  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${p.seat_unclear ? ' · <i>settle the seat</i>' : ''}</li>`).join('')}</ol>${liftHtml}</section>`;
+<ol>${q.map((p) => pasteItem(p.award, `${pasteCardLink(p)} · ${p.rating}/5 ·
+  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${p.seat_unclear ? ' · <i>settle the seat</i>' : ''}`)).join('')}</ol>${liftHtml}</section>`;
 }
 
 // THE FUNNEL PAGE was merged into Results on 2026-11-18 (the operator): its
