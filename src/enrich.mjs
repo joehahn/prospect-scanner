@@ -370,8 +370,15 @@ async function main() {
       VALUES (@id, @org, @name, @title, @notes)
       ON CONFLICT(id) DO UPDATE SET title = COALESCE(people.title, excluded.title)`);
     let added = 0;
+    // NOT STAFF (2026-12-11, enrich-firm v5). Someone a team page lists among its
+    // advisors, investors or board does not work there; filed as staff, an
+    // investor reached the operator's list as running the firm's funded work.
+    // Only the prefix the prompt asks for: "Senior Advisor" is a staff title at
+    // an advisory firm, and the page's own sections say which is which.
+    const notStaff = (t) => /^(advisor|investor|board)\s*:/i.test(String(t ?? '').trim());
     for (const p of d.people ?? []) {
       if (!p.name || isPlaceholderName(p.name)) continue;
+      if (notStaff(p.title)) continue;
       const pid = personIdAt(db, org.id, p.name, slugify(p.name));
       const before = db.prepare('SELECT 1 FROM people WHERE id = ?').get(pid);
       insPerson.run({ id: pid, org: org.id, name: p.name, title: p.title ?? null,

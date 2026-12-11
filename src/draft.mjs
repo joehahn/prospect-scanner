@@ -163,9 +163,15 @@ ${[svc.price_usd && `Price: $${svc.price_usd.toLocaleString('en-US')} fixed`,
        + (v.url ? `\n  Link for this variant (use it in place of the offer's): ${v.url}` : '');
    })].filter(Boolean).join('\n')}`;
   };
+  // AN AWARD STAYS LIVE WHILE ITS WORK RUNS (2026-12-11). As a reason to write
+  // now, a contract award fades after six months; as the reason to pitch the
+  // funded-work variant it does not, since a Phase II runs two years. A note to a
+  // team eight months into its award went out on the generic pitch.
   const liveEvents = new Set(db.prepare(
     `SELECT DISTINCT trigger_id FROM signals WHERE org_id = ? AND retracted_at IS NULL
-       AND (decays_at IS NULL OR decays_at > date('now', 'localtime'))`).all(org.id).map((r) => r.trigger_id));
+       AND ((decays_at IS NULL OR decays_at > date('now', 'localtime'))
+         OR (trigger_id = 'contract_award_won' AND detected_at > date('now', 'localtime', '-730 days')))`)
+    .all(org.id).map((r) => r.trigger_id));
   // EVERY LIVE OFFER, so the storyline can choose (draft-cold-note v28). The
   // offer chosen upstream came from the read or the router before anyone had
   // put the facts together; it is the default, not the answer.

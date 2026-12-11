@@ -1,4 +1,10 @@
-# enrich-firm — v4, 2026-10-02
+# enrich-firm — v5, 2026-12-11
+
+*v5: a person a page lists under advisors, investors, backers or the board is
+named with that section in the title. Such people do not work at the firm, and
+a co-founder of another company listed among a startup's backers was filed as
+its staff and reached the operator's list as someone running its funded work.*
+
 
 *v4: adds `public_body`, split out of `end_client`. Cities, counties, state
 agencies and police departments are bought differently from companies.*
@@ -89,7 +95,14 @@ fact here produces a wrong kill, and the operator never learns why.
    If the pages do not make this clear, return null rather than guessing.
 6. **Named people matter more than anything else you extract.** List every person
    the pages name along with the title given for them. That list is what the
-   capability gate runs on.
+   capability gate runs on. When a page lists someone under a section for
+   advisors, investors, backers or the board, rather than the team or staff, put
+   that section first in their title, in these words: "Advisor: ", "Investor: "
+   or "Board: ", followed by whatever title the page gives (so "Investor:
+   Co-Founder, Securly"). An advisory-board role the page gives as a title
+   ("Scientific Advisor", "Advisory Board") counts the same way; a staff title
+   that happens to contain the word ("Senior Advisor" at a firm that sells
+   advice) does not.
 5. Quote, do not paraphrase, in `evidence`. A short verbatim snippet from the
    page is what makes a claim checkable.
 
