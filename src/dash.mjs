@@ -1775,7 +1775,10 @@ function eventsFor(db, people, worthDays) {
       LEFT JOIN evidence e ON e.id = s.evidence_id
      WHERE s.org_id = ? AND s.retracted_at IS NULL AND date(s.detected_at) > ?`);
   const posts = db.prepare(`SELECT c.post_date, c.post_excerpt, e.source_url FROM comments c
-      LEFT JOIN evidence e ON e.id = c.evidence_id WHERE c.person_id = ? AND c.post_date > ?`);
+      LEFT JOIN evidence e ON e.id = c.evidence_id WHERE c.person_id = ? AND c.post_date > ?
+       AND c.posted_at IS NULL AND c.skipped_at IS NULL`);
+  // A post he has already commented on, or skipped, is answered (2026-12-11:
+  // a congratulations he posted still showed as "worth a note").
   // One talk read off an agenda many times is one event; the page title grows
   // a suffix on some re-reads, so the key drops anything in parentheses.
   const talkKey = (claim) => String(claim).replace(/\([^)]*\)/g, '').replace(/\s+on:.*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
