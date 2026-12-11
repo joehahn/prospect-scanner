@@ -23,7 +23,9 @@
 //               for the firm; its pitch and url stand in for the offer's
 //   size        { revenue_min_usd, headcount_max, revenue_max_usd }
 //   where       { countries, home_metro, home_metro_towns, home_region }
-//   targets     [{ name, label?, description, examples, where?, size?, replaces?, status? }]  (replaces: old thesis ids, a bridge;
+//   targets     [{ name, label?, description, examples, where?, size?, replaces?, status?, wait_days? }]
+//               (wait_days: a dated find younger than this waits and is filed when it is
+//               old enough; the weekly searches read that much further back)  (replaces: old thesis ids, a bridge;
 //               status: retired takes a target out of discovery, judging and filing; it
 //               stays in the file, and in `retired_targets`, as the record)
 //   events      [{ name, description, counts_for_days?, does_not_count?, searched_in?, search_with? }]

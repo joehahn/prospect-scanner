@@ -278,6 +278,30 @@ function ensureTables(db) {
   if (!db.prepare(`PRAGMA table_info(searches)`).all().some((c) => c.name === 'searched_in')) {
     db.exec(`ALTER TABLE searches ADD COLUMN searched_in TEXT`);   // null: the event's index; 'wires'
   }
+  // WAITING FINDS (2026-12-11). A target may say an event is too fresh to write
+  // about (`wait_days`): a firm that has just bought an AI tool has not yet found
+  // where it falls short. Such a find waits here and is filed on the day it is
+  // old enough, rather than filed now and written to too soon, or dropped.
+  db.exec(`CREATE TABLE IF NOT EXISTS search_waits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_id INTEGER NOT NULL REFERENCES searches(id),
+    query TEXT NOT NULL,
+    hit TEXT NOT NULL,                -- JSON, the qualifying result
+    file_on TEXT NOT NULL,            -- YYYY-MM-DD, the event date plus the target's wait
+    filed_at TEXT)`);
+}
+
+/** Days a target's events must age before they are filed (0 when it sets none). */
+function waitDays(b, targetName) {
+  const t = (b.targets ?? []).find((x) => x.name === targetName);
+  return Number(t?.wait_days) || 0;
+}
+
+/** The date a dated find becomes old enough to file, or null when it already is (or has no date). */
+function fileOn(date, wait, today = localDate()) {
+  if (!wait || !/^\d{4}-\d{2}-\d{2}/.test(date ?? '')) return null;
+  const on = new Date(Date.parse(date.slice(0, 10)) + wait * 86_400_000).toISOString().slice(0, 10);
+  return on > today ? on : null;
 }
 
 const RETIRE_AFTER = 2;   // consecutive runs with nothing qualifying
@@ -321,7 +345,7 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
     .filter((x) => onTarget(x.target, target))
     .filter((x) => !ids || ids.includes(x.id));
   if (!list.length) { db.close(); throw new Error('No active searches. Run npm run queries -- --adopt.'); }
-  const since = localDate(new Date(Date.now() - 180 * 86_400_000));
+  const lookback = (q) => 180 + waitDays(b, q.target);   // a waiting target reads further back
   const orgs = db.prepare('SELECT id, name FROM orgs').all();
   const key = (n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
   const findOrg = (n) => { const k = key(n);
@@ -344,6 +368,7 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
     const { topic, args } = searchFor(b, q);
     // A web search reaches sites a news search never did, job postings on the
     // forbidden hosts among them. Their pages are not ours to take, even second hand.
+    const since = localDate(new Date(Date.now() - lookback(q) * 86_400_000));
     const { results: tav = [] } = await searchNews(q.query, { sinceDate: since, maxResults: 6, ...args,
       excludeDomains: forbidden });
     // EXA BESIDE TAVILY, for an event that asks (`search_with: [tavily, exa]`,
@@ -376,9 +401,15 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
       db.prepare(`UPDATE searches SET status = 'retired', retired_reason = ? WHERE id = ?`)
         .run(`nothing qualified in ${RETIRE_AFTER} consecutive runs (last ${localDate()})`, q.id);
     }
-    report.push({ q, hits, fresh });
+    const wait = waitDays(b, q.target);
+    const waiting = fresh.filter((h) => fileOn(h.date, wait));
+    report.push({ q, hits, fresh: fresh.filter((h) => !waiting.includes(h)), waiting });
     process.stdout.write(dim(`  ${String(report.length).padStart(2)}/${list.length}  ${String(hits.length).padStart(2)} found  ${fresh.length} new  ${q.query.slice(0, 70)}\n`));
   }
+  // Finds that have waited long enough are filed with this run's.
+  const due = save ? db.prepare(`SELECT * FROM search_waits WHERE filed_at IS NULL AND file_on <= ?`).all(localDate()) : [];
+  if (due.length) report.push({ q: { query: '(waited)' }, hits: [], waiting: [],
+    fresh: due.map((w) => ({ ...JSON.parse(w.hit), query: w.query, _wait: w.id })) });
   const named = [];
   for (const r of report) for (const h of r.fresh) {
     if (h.person?.trim() || !onWire(h.url)) continue;
@@ -388,7 +419,15 @@ async function runList(cfg, b, { save = false, events = null, wires = false, tar
   }
   if (named.length) console.log(dim(`  read ${named.length} release(s) for the customer's people:\n    ${named.join('\n    ')}`));
   let saved = 0;
-  if (save) saved = saveFinds(db, cfg, report.flatMap((r) => r.fresh.map((h) => ({ ...h, query: r.q.query }))), findOrg);
+  if (save) {
+    saved = saveFinds(db, cfg, report.flatMap((r) => r.fresh.map((h) => ({ ...h, query: h.query ?? r.q.query }))), findOrg);
+    const park = db.prepare(`INSERT INTO search_waits (search_id, query, hit, file_on) VALUES (?, ?, ?, ?)`);
+    for (const r of report) for (const h of r.waiting ?? []) park.run(r.q.id, r.q.query, JSON.stringify(h), fileOn(h.date, waitDays(b, r.q.target)));
+    const filed = db.prepare(`UPDATE search_waits SET filed_at = ? WHERE id = ?`);
+    for (const w of due) filed.run(new Date().toISOString(), w.id);
+    const parked = report.reduce((n, r) => n + (r.waiting?.length ?? 0), 0);
+    if (parked || due.length) console.log(dim(`  ${parked} find(s) too fresh, waiting; ${due.length} filed after waiting`));
+  }
   finishRun(db, runId, { tavily_credits: creditsUsed() - c0 });
   db.close();
   return { report, credits: creditsUsed() - c0, saved };
@@ -564,7 +603,7 @@ async function main() {
     const r = await runList(cfg, b, { save: process.argv.includes('--save'), events,
       wires: process.argv.includes('--wires'), target, ids });
     const hits = r.report.flatMap((x) => x.fresh);
-    console.log(heading(`Ran ${r.report.length} searches · ${r.credits} credits · ${hits.length} new finds`
+    console.log(heading(`Ran ${r.report.filter((x) => x.q.id).length} searches · ${r.credits} credits · ${hits.length} new finds`
       + `${r.saved ? ` · ${r.saved} added to the book` : ' · nothing added (pass --save)'}`));
     for (const h of hits) console.log(`  ${h.organisation}${h.person ? ` — ${h.person}` : ''} ${dim(`· ${h.event} · ${h.date || 'undated'} · ${h.target}`)}`
       + (h.in_book ? dim(' · already in the book') : ''));
