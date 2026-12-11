@@ -335,13 +335,18 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
       const answered = later.some((x) => x.replied && (x.replied_at ?? '') > r.at);
       return `${later.length} sent since (${later.map((x) => x.sent_at.slice(5)).join(', ')}), ${answered ? 'answered' : 'no reply'}`;
     };
+    // COLOR BY HOW THEY ANSWERED (2026-12-11, the operator: "color code positive
+    // (green?) ... or neutral in blue? ... negative (bold black?)"). Black is the
+    // page's text color, so it stays readable in the dark theme.
+    const REPLY_STYLE = { positive: 'color:var(--good);font-weight:600', neutral: 'color:var(--acc);font-weight:600', negative: 'font-weight:700' };
+    const replyMark = (x) => (REPLY_STYLE[x] ? `<span style="${REPLY_STYLE[x]}">${esc(x)}</span>` : esc(x ?? ''));
     panels.replies = {
       title: 'Replies from people',
       caption: `Everyone who replied, newest first, with their latest reply and what has been sent to them since: ${reps.length} people from ${rows.length} sends. Too few to turn into a rate per group, so they are listed.`,
       table: `<table><thead><tr><th>replied</th><th>who</th><th>firm</th><th>channel</th><th>industry</th><th>their latest reply</th><th>since</th></tr></thead><tbody>
 ${reps.map((r) => `<tr><td style="white-space:nowrap">${esc(r.at)}${r.dated ? '' : '<div class="dim">sent</div>'}</td><td>${esc(r.name ?? '')}<div class="dim">${esc(r.title ?? '')}</div></td><td>${esc(r.org_name ?? '')}</td>
 <td>${esc(CHANNELS[r.channel] ?? r.channel)}${r.warm ? ' <span class="dim">(warm)</span>' : ''}</td><td>${esc(SEGMENTS[r.segment] ?? '')}</td>
-<td>${esc(r.reply_sentiment ?? '')}${r.reply_note ? `<div class="dim">${esc(String(r.reply_note).length > 140 ? `${String(r.reply_note).slice(0, 137)}...` : r.reply_note)}</div>` : ''}</td>
+<td>${replyMark(r.reply_sentiment)}${r.reply_note ? `<div class="dim">${esc(String(r.reply_note).length > 140 ? `${String(r.reply_note).slice(0, 137)}...` : r.reply_note)}</div>` : ''}</td>
 <td>${esc(since(r))}</td></tr>`).join('')}</tbody></table>`,
     };
   }
