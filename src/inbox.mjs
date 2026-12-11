@@ -26,7 +26,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
 import { sideOf } from './results.mjs';
-import { pasteQueue } from './funnel.mjs';
+import { pasteQueue, liftPicks, worthPasting, PICK_BANDS } from './funnel.mjs';
 import { operatorLastSaid } from './operator-said.mjs';
 import { fieldsNear, urlFrom, matchPerson } from './paste-match.mjs';
 import { loadConfig } from './config.mjs';
@@ -135,6 +135,14 @@ function serveDash(req, res, url, assistant = false) {
   // fixed submit handler stayed broken in the operator's browser after the fix
   // had shipped.
   const ext = file.slice(file.lastIndexOf('.'));
+  // A card body fetched into a page (dash.mjs, lazyCards): a fragment, so no
+  // banner or page scripts; her copy gets the same link and paste-list changes.
+  if (rel.startsWith('c/')) {
+    const text = readFileSync(file, 'utf8');
+    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store, must-revalidate', pragma: 'no-cache' })
+      .end(assistant ? herPasteList(text.split(LOCAL_HOST).join('')) : text);
+    return true;
+  }
   const banner = ext === '.html' ? pasteBanner() : '';
   res.writeHead(200, {
     'content-type': MIME[ext] ?? 'application/octet-stream',
@@ -535,6 +543,20 @@ async function moreToPaste(assistant) {
   const shown = new Set(pasteQueue(db).filter((p) => !asked.has(p.person_id)).map((p) => p.person_id));
   const next = pasteQueue(db, 80).filter((p) => !asked.has(p.person_id) && !shown.has(p.person_id)
     && !(assistant && p.award)).slice(0, 5);
+  // THEN THE 2s MOST LIKELY TO LIFT (2026-12-10, the operator: "when the 3's
+  // are all pasted ... I want the 2s to then get queued up"). The same picks
+  // the paste list fills with (funnel.mjs liftPicks), past the ones it shows.
+  if (next.length < 5) {
+    const onList = new Set(liftPicks(db, { exclude: asked, already: asked.size }).map((p) => p.person_id));
+    const firms = new Set(next.map((p) => p.org_id));
+    for (const band of PICK_BANDS) {
+      for (const p of worthPasting(db, { from: band.from, n: 200 })) {
+        if (next.length >= 5) break;
+        if (asked.has(p.person_id) || onList.has(p.person_id) || firms.has(p.org_id)) continue;
+        firms.add(p.org_id); next.push(p);
+      }
+    }
+  }
   const at = new Date().toISOString();
   const ins = db.prepare(`INSERT INTO paste_asks (person_id, asked_at, note) VALUES (?, ?, ?)
       ON CONFLICT(person_id) DO UPDATE SET asked_at = excluded.asked_at, note = excluded.note`);
@@ -986,7 +1008,7 @@ function handle(req, res) {
       const back = (new URLSearchParams(raw).get('back') ?? '').trim() || '/';
       try {
         if (await moreToPaste(assistant)) return res.writeHead(303, { location: back }).end();
-        send(page(db, { note: 'Nothing more to paste right now: everyone rated 3 or higher already has a profile on file. '
+        send(page(db, { note: 'Nothing more to paste right now: everyone rated 3 or higher, and every 2 a profile might lift, already has a profile on file. '
           + 'The morning run adds new people; check back after it.' }));
       }
       catch (e) { send(page(db, { err: `5 more failed:\n${String(e.stderr || e.message)}` })); }

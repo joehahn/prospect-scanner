@@ -243,6 +243,10 @@ export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
   const today = new Date().toLocaleDateString('en-CA');
   const onHold = new Set(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paste_holds'`).get()
     ? db.prepare('SELECT person_id FROM paste_holds WHERE until > ?').pluck().all(today) : []);
+  // Or held off outreach altogether (the hold table, lead hold): no card is
+  // built for them, so the list linked to a card that was not there (2026-12-10).
+  for (const id of db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hold'`).get()
+    ? db.prepare('SELECT person_id FROM hold WHERE release_after > ?').pluck().all(today) : []) onHold.add(id);
   for (const p of strongWritable(db)) {
     if (p.has_profile || held.has(p.person_id) || onHold.has(p.person_id) || firms.has(p.org_id) || (unclearOnly && !seatUnclear(p))) continue;
     const isAward = award.has(p.org_id);

@@ -53,6 +53,70 @@ import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = resolve(ROOT, 'data/dash');
+
+// CARD BODIES ON DEMAND (2026-12-10, the operator: "my dashboard is sluggish").
+// All prospects carried 4,217 whole cards, 71 MB, and one tab on it held a core
+// and 3 GB. A page with more than LAZY_MIN cards now carries each card's header
+// (rating, name, title, and the data attributes the filters read), and the rest
+// of the card is fetched from data/dash/c/<id>.html as it nears the screen. A
+// card the filters hide is never fetched. Over the server only: opened from
+// disk, the card says where to open it.
+const LAZY_MIN = 60;
+const CARD_DIR = resolve(OUT_DIR, 'c');
+const cardBodies = new Map();
+const LAZY_JS = `<script>
+(() => {
+  const only = new URLSearchParams(location.search).get('card');
+  const say = (ph, t) => { ph.innerHTML = '<p class="dim">' + t + '</p>'; };
+  let io = null;
+  const load = (ph) => {
+    if (ph.dataset.state) return;
+    ph.dataset.state = 'loading';
+    if (io) io.unobserve(ph);
+    fetch(ph.dataset.src, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then((h) => {
+        if (!ph.isConnected) return;
+        const card = ph.closest('article.card');
+        const t = document.createElement('template');
+        t.innerHTML = h;
+        ph.replaceWith(t.content);
+        if (card) {
+          if (typeof nbCount === 'function') card.querySelectorAll('form.nb').forEach(nbCount);
+          if (only && card.id === only) for (const nb of card.querySelectorAll('details.notebox')) nb.open = true;
+        }
+        document.dispatchEvent(new Event('cards-live'));
+      })
+      .catch(() => say(ph, 'This card did not load. Reload the page.'));
+  };
+  window.addEventListener('DOMContentLoaded', () => {
+    const all = document.querySelectorAll('.lazybody');
+    if (location.protocol === 'file:') {
+      for (const ph of all) say(ph, 'Open this page through the inbox server to read the card.');
+      return;
+    }
+    io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) load(e.target); },
+      { rootMargin: '800px 0px' });
+    for (const ph of all) io.observe(ph);
+  });
+})();
+</script>`;
+function lazyCards(html) {
+  if ((html.match(/<article class="card" id="p-/g) ?? []).length <= LAZY_MIN) return html;
+  mkdirSync(CARD_DIR, { recursive: true });
+  const out = html.replace(/(<article class="card" id="p-([a-z0-9_-]+)"[^>]*>\s*<header>[\s\S]*?<\/header>)([\s\S]*?)(<\/article>)/gi,
+    (m, head, id, rest, close) => {
+      if (!cardBodies.has(id)) {
+        cardBodies.set(id, true);
+        const f = resolve(CARD_DIR, `${id}.html`);
+        const tmp = `${f}.${process.pid}.tmp`;
+        writeNow(tmp, rest);
+        renameSync(tmp, f);
+      }
+      return `${head}<div class="lazybody" data-src="c/${id}.html"><p class="dim">Loading the card…</p></div>${close}`;
+    });
+  return out.replace(/<\/body>(?![\s\S]*<\/body>)/, `${LAZY_JS}</body>`);
+}
 // THE FORMS POST TO THE SERVER'S FULL ADDRESS, not to a relative path. Twice in
 // a day, a batch of verdict clicks made on a page opened from disk (file://)
 // went nowhere: a relative action posts to the filesystem, and nothing said so.
@@ -976,7 +1040,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const link = (card) => { const h = card.querySelector('h3'); if (!h || only) return;
           const a = document.createElement('a'); a.href = location.pathname + '?card=' + encodeURIComponent(card.id);
           a.target = '_blank'; a.title = 'Open this card in its own tab'; a.textContent = '↗';
-          a.style.cssText = 'margin-left:.4rem;text-decoration:none;font-weight:400'; a.classList.add('cardlink'); h.appendChild(a); };
+          a.style.cssText = 'margin-left:.5rem;text-decoration:none;font-weight:700;font-size:1.6em;line-height:1;vertical-align:-.1em'; a.classList.add('cardlink'); h.appendChild(a); };
         for (const id of want) {
           const fresh = (c.cards || {})[id] || {};
           for (const old of onPage.get(id) || []) {
@@ -1040,7 +1104,7 @@ window.addEventListener('DOMContentLoaded', () => {
     a.target = '_blank';
     a.title = 'Open this card in its own tab';
     a.textContent = '↗';
-    a.style.cssText = 'margin-left:.4rem;text-decoration:none;font-weight:400';
+    a.style.cssText = 'margin-left:.5rem;text-decoration:none;font-weight:700;font-size:1.6em;line-height:1;vertical-align:-.1em';
     a.classList.add('cardlink');
     h.appendChild(a);
   }
@@ -2811,6 +2875,7 @@ document.addEventListener('click', (e) => {
   // opens right next to that page, so the last one opened sits leftmost; the
   // operator wants the card on the left. Both open only with pop-ups allowed
   // for this local page, which he has set.
+  if (a.dataset.nocard) e.preventDefault();
   const w = window.open(s.href, '_blank');
   if (w) try { w.opener = null; } catch {}
   // A BLOCKED POP-UP SAYS SO (2026-11-17). On an address the browser has not
@@ -2910,6 +2975,14 @@ const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:ce
 // as the card's own arrow does (2026-11-14, his request).
 const pasteCardLink = (p) => `<a class="cardlink" href="?card=r-${esc(p.person_id)}" target="_blank" data-card="r-${
   esc(p.person_id)}" title="Opens their card and their profile, each in its own tab">${esc(p.name)}</a>`;
+// NO CARD YET (2026-12-10, the operator: "when the 3's are all pasted ... I want
+// the 2s to then get queued up"). Every rated-2 pick left was someone picked up
+// from another profile's sidebar, kept off the cards until their own profile
+// says where they work, so the list dropped them all. Their link opens only the
+// profile (the search link beside it, as on a card), and the paste goes on this
+// page, matched by name, which places them.
+const noCardLink = (p) => `<a class="cardlink" href="#" data-nocard="1" data-card="r-${esc(p.person_id)}"
+  title="No card yet: opens their profile; paste it on this page">${esc(p.name)}</a>`;
 
 // TO WRITE TODAY (2026-12-01, the operator: "can you queue these cards up for
 // me"): `lead write-queue`, in the order queued, opened five at a time. A person
@@ -2990,16 +3063,21 @@ function pastePanel(db, hasCard = () => true) {
       FROM people p LEFT JOIN orgs o ON o.id = p.org_id WHERE p.id IN (${[...askedIds.keys()].map(() => '?').join(',')})`)
     .all(...askedIds.keys()).sort((a, b) => askedIds.get(a.person_id) - askedIds.get(b.person_id)) : [];
   const askedHtml = askedList.length ? `<p class="lead"><b>Asked for:</b></p>
-<ol>${askedList.map((p) => pasteItem(awardOrgs.has(p.org_id), `${pasteCardLink(p)} ·
+<ol>${askedList.map((p) => pasteItem(awardOrgs.has(p.org_id), `${hasCard(p.person_id) ? pasteCardLink(p) : noCardLink(p)} ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}
   <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}`)).join('')}</ol>` : '';
   const q = pasteQueue(db).filter((p) => !askedIds.has(p.person_id));
   // Worth a paste picks fill the list to its target, after the 3+ (liftPicks).
-  const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size, ok: hasCard });
+  const unconf = unconfirmedEmployer(db);
+  const lifts = liftPicks(db, { exclude: new Set(askedIds.keys()), already: askedIds.size,
+    ok: (id) => hasCard(id) || unconf.has(id) });
+  const linkFor = (p) => (hasCard(p.person_id) ? pasteCardLink(p) : noCardLink(p));
+  const noCardNote = (p) => (hasCard(p.person_id) ? '' : ` ${searchLink(p.name, p.org_name, p.profile_url, p.title)}
+  <span class="dim">no card yet: paste their profile on this page</span>`);
   const liftHtml = lifts.length ? `<p class="lead"><b>Rated ${lifts[0].band.from}, a profile may lift them:</b>
-held back for thin evidence, in a seat that owns the work. Their cards are under Worth a paste below.</p>
-<ol>${lifts.map((p) => `<li>${pasteCardLink(p)} · ${p.band.from}/5 ·
-  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}</li>`).join('')}</ol>` : '';
+held back for thin evidence, in a seat that owns the work. Those with a card are under Worth a paste below.</p>
+<ol>${lifts.map((p) => `<li>${linkFor(p)} · ${p.band.from}/5 ·
+  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${noCardNote(p)}</li>`).join('')}</ol>` : '';
   const theirs = askedList.filter((p) => !awardOrgs.has(p.org_id)).length + q.filter((p) => !p.award).length + lifts.length;
   const count = (n) => `<span class="pa-n" data-asst="${theirs}">${n}</span>`;
   if (askedHtml && !q.length && !lifts.length) {
@@ -4117,10 +4195,11 @@ function buildAll(db, cfg, targeting, only = null) {
   const out = [];
   const write = (page, h1, body, script, minimal = false, counts = axisStats) => {
     const f = resolve(OUT_DIR, page.file);
-    writeFileSync(f, layout({ title: `${h1} — ${cfg.firm.name}`, h1, sub, body,
+    const html = layout({ title: `${h1} — ${cfg.firm.name}`, h1, sub, body,
       pages, currentId: page.id, personas: personaChips, counts,
       minN, unattributed: axisStats._unattributed, retired: axisStats._retired,
-      retiredSvc: axisStats._retiredSvc, forms, minimal, script }));
+      retiredSvc: axisStats._retiredSvc, forms, minimal, script });
+    writeFileSync(f, page.id === 'ready' ? html : lazyCards(html));
     out.push(f);
   };
 
@@ -4710,6 +4789,10 @@ ${mine.length ? cards(mine, cfg, d)
     .map((f) => resolve(OUT_DIR, f))
     .filter((f) => !keep.has(f));
   for (const f of stale) unlinkSync(f);
+  // Card bodies for people no page lists any more.
+  if (existsSync(CARD_DIR)) for (const n of readdirSync(CARD_DIR)) {
+    if (!cardBodies.has(n.replace(/\.html$/, ''))) unlinkSync(resolve(CARD_DIR, n));
+  }
   if (stale.length) {
     console.log(`removed ${stale.length} page(s) this run no longer generates: ` +
       stale.map((f) => f.split('/').pop()).join(', '));
