@@ -453,11 +453,13 @@ function keepRefusal({ personId, url, text, reason }) {
 const noteForm = (refusalId, back, placeholder) => `<form method="post" action="/assistant-note" class="pb" style="margin:.6rem 0">
 <input type="hidden" name="refusal" value="${refusalId ?? ''}"><input type="hidden" name="back" value="${esc(back)}">
 <textarea name="note" rows="3" style="width:100%;height:auto;font:14px system-ui" placeholder="${esc(placeholder)}"></textarea>
-<button type="submit" style="margin-top:.3rem">Send to ${esc(OPERATOR_NAME)}</button></form>`;
+<button type="submit" style="margin-top:.3rem">Send to Claude</button></form>`;
 const refusalNoteBox = (id) => (id ? `<p><b>Anything to add for ${esc(OPERATOR_NAME)}?</b> Optional. For example: the name is spelled differently on LinkedIn, or this person has moved firms.</p>${noteForm(id, '/ready.html', 'Optional note about this paste')}` : '');
 
 function keepNote({ refusalId, page: pg, text }) {
-  const t = String(text ?? '').trim().slice(0, 4000);
+  // 20,000 characters (2026-12-12): she pastes whole search results to ask
+  // about a name, and the start of them is the part that says who it is.
+  const t = String(text ?? '').trim().slice(0, 20000);
   if (!t) return null;
   const id = db.prepare('INSERT INTO assistant_notes (refusal_id, page, text, created_at) VALUES (?, ?, ?, ?)')
     .run(refusalId || null, pg || null, t, new Date().toISOString()).lastInsertRowid;
@@ -466,13 +468,15 @@ function keepNote({ refusalId, page: pg, text }) {
 }
 
 // On her pages: her notes from the last week, with any reply, then a box.
+// Addressed to Claude, not the operator (2026-12-12, his call): Claude reads
+// these first and passes on what it cannot answer.
 function herNotes(rel) {
   const rows = db.prepare(`SELECT * FROM assistant_notes WHERE created_at >= datetime('now', '-7 days') ORDER BY id DESC LIMIT 8`).all();
   const list = rows.map((n) => `<div style="border-top:1px solid #b9dcc6;padding:6px 0"><div style="white-space:pre-wrap">${esc(n.text)}</div>
 <div style="margin-top:3px;${n.reply ? '' : 'opacity:.7'}">${n.reply ? `<b>${esc(n.reply_by === 'claude' ? `Claude (for ${OPERATOR_NAME})` : OPERATOR_NAME)}:</b> <span style="white-space:pre-wrap">${esc(n.reply)}</span>` : (n.done_at ? 'Done.' : 'Waiting for a reply.')}</div></div>`).join('');
-  return `<details id="her-notes" style="margin:8px 16px 12px;padding:10px 14px;border:1px solid #b9dcc6;border-radius:6px;background:#f7fdf9;font:14px system-ui,sans-serif"${rows.some((n) => n.reply && !n.done_at) ? ' open' : ''}>
-<summary style="cursor:pointer;font-weight:600">Note to ${esc(OPERATOR_NAME)}${rows.length ? ` (${rows.length} this week${rows.filter((n) => n.reply).length ? `, ${rows.filter((n) => n.reply).length} answered` : ''})` : ''}</summary>
-<div style="opacity:.75;font-size:13px;margin:4px 0">Goes to ${esc(OPERATOR_NAME)}. Paste problems may be answered right away by Claude, the AI tool ${esc(OPERATOR_NAME)} uses to run this; anything else waits for ${esc(OPERATOR_NAME)}.</div>
+  return `<details id="her-notes" style="margin:8px 16px 12px;padding:10px 14px;border:1px solid #b9dcc6;border-radius:6px;background:#f7fdf9;font:14px system-ui,sans-serif"${rows.some((n) => n.reply && !n.done_at && Date.now() - Date.parse(n.replied_at) < 15 * 60e3) ? ' open' : ''}>
+<summary style="cursor:pointer;font-weight:600">Note to Claude${rows.length ? ` (${rows.length} this week${rows.filter((n) => n.reply).length ? `, ${rows.filter((n) => n.reply).length} answered` : ''})` : ''}</summary>
+<div style="opacity:.75;font-size:13px;margin:4px 0">Goes to Claude, the AI tool ${esc(OPERATOR_NAME)} uses to run this. Claude answers paste problems right away and passes anything else to ${esc(OPERATOR_NAME)}.</div>
 ${list}${noteForm(null, `/${rel}`, 'A snag, a question, a card that looks wrong ...')}</details>${HER_NOTES_LIVE}`;
 }
 
@@ -481,6 +485,10 @@ ${list}${noteForm(null, `/${rel}`, 'A snag, a question, a card that looks wrong 
 // asks every 20 seconds for the notes panel and swaps it in when it changed,
 // open, so the answer shows where she asked. Never while she is typing a note.
 const HER_NOTES_LIVE = `<script>(() => {
+  // CLOSED ON A CARD OPENED IN ITS OWN TAB (2026-12-12, the operator: the box
+  // should be minimized when the new card pops up). Open on load only for a
+  // reply in the last 15 minutes, and never on a card tab.
+  if (new URLSearchParams(location.search).has('card')) document.getElementById('her-notes')?.removeAttribute('open');
   const waiting = () => (document.getElementById('her-notes')?.textContent || '').includes('Waiting for a reply.');
   const tick = async () => {
     if (!waiting()) return;
@@ -1018,7 +1026,10 @@ function handle(req, res) {
 
   if (url.pathname === '/assistant-note' && req.method === 'POST') {
     let raw = '';
-    req.on('data', (c) => { raw += c; if (raw.length > 1e5) req.destroy(); });
+    // The paste box's limit, not 100 KB (2026-12-12): a whole Google results
+    // page pasted as a note passed 100 KB encoded, and the dropped connection
+    // showed her an error with nothing kept. keepNote trims what is stored.
+    req.on('data', (c) => { raw += c; if (raw.length > 4e6) req.destroy(); });
     req.on('end', () => {
       const f = Object.fromEntries(new URLSearchParams(raw));
       const back = (f.back ?? '').trim() || '/';
