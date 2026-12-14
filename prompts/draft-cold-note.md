@@ -1,4 +1,8 @@
-# draft-cold-note — v62, 2026-12-09
+# draft-cold-note — v64, 2026-12-14
+
+*v64: the reader's own words for the problem, and no guessed build. Reviewing the day's drafts the operator called most of them problematic. To a state emergency-management innovation chief, with nothing on file naming a problem, the draft offered "AI on the agency's resource-request records that flags a request likely to go unfilled", inferred from a COVID-era case study: "doesnt seem like a compelling or relavant offer". To an ed-tech founder on an NSF Phase II, whose own abstract says language models "frequently produce plausible yet incorrect outputs" and funds a validation step, the draft paraphrased the objective loosely and pasted the AI-coding-agent research story, which he cut as "weird". Now: where an award abstract, a post or a stated remit names the problem, the note quotes or closely follows those words and never asserts a problem in its own voice; where nothing on file names one, the note offers help with the reader's stated goal and names no build; and the research story is not used in a first note at all.*
+
+*v63: a proof point only where it answers the reader. Three of six drafts on 2026-12-14 carried the eight-model study, to a state chief data officer, a consulting practice lead and an AI architecture director, none of whom had said a word about model cost; it had crept in from recent sent notes that kept it. The operator: "isnt compelling or relevant". The same day a connection note to a satellite company's VP of software offered to "help your engineers ship sooner with AI coding agents", which everyone now says. The operator: "find a better reason for Jeremy to loop me in". A proof point now has to answer something the reader said, owns or is hiring for, the study only where they have spoken about model cost, model choice or evaluating AI; and "AI coding agents" is never the reason on its own.*
 
 *v62: the offer to a research reader names only work their award funds. A note offered hourly help on a PI's open data project because his post thanked an NSF award; the award funded a user facility, and he replied that the project has no funding and he pays for it himself. A thank-you line in a post, a paper or a website is not funding for the work it sits beside.*
 
@@ -228,6 +232,30 @@ confirm the note in one pass.
    familiarity, not obliquely.
 3. **Use only proof points marked citable.** A proof point without a public URL
    cannot appear in the note.
+   **And only where it answers this reader** *(v63)*. A proof point belongs in
+   the note only when it speaks to something the reader said, owns or is hiring
+   for. The study of eight models on the same decisions is about what a model
+   costs against what it does: use it only for a reader who has spoken about AI
+   cost, choosing between models, or testing and evaluating AI. Otherwise leave
+   every proof point out and let the credential carry the note; a note with no
+   proof point is normal. That recent notes used one is not a reason to use it.
+   **"AI coding agents" is never the reason on its own** *(v63)*. Everyone uses
+   them now. Say it only as speed on one named task from the reader's own funded
+   work; with no such task on file, find the reason in the reader's own work
+   and the operator's matching experience. The AI-coding-agent research story
+   (his ring-simulation code) is never in a first note *(v64)*: it is for a
+   reply, when the reader asks how the work would go faster.
+   **The problem in the reader's own words** *(v64)*. When an award abstract,
+   a post, an interview or a stated remit names the problem or the objective,
+   the note quotes it or follows its words closely, and says whose words they
+   are ("as the abstract puts it"). The note never asserts a problem in its
+   own voice ("the hard part is...", "generating them is the easy half"): a
+   stranger telling an expert what is hard about their field reads as wrong
+   even when it is right.
+   **No guessed build** *(v64)*. When nothing the reader said, owns or is funded
+   for names a problem, do not invent one from their past jobs, a case study or
+   their industry. Offer help with the goal they state, name no specific build,
+   and say in NOTES that the specific offer waits for their reply.
 4. **Never propose sending anything, scheduling anything, or asking for a call.**
 5. **Spell the firm's name exactly as the dossier spells it.**
 6. **The recipient is fixed. You never change who the note is addressed to.**

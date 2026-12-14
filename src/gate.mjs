@@ -99,6 +99,41 @@ const matchesAny = (text, patterns) => {
  * the gate stays unevaluated rather than quietly clearing the firm.
  */
 const EVALUATORS = {
+  // CLEARANCE AND DEFENSE AUTONOMY (2026-12-14, the operator's "yes"). Declared
+  // in signals.yml since the start and never evaluated, so it decided nothing:
+  // two Army Phase III SBIR firms, one building command and control for
+  // unmanned systems and one mission autonomy, reached the write list on the
+  // research-award feed and drew drafts. His standing rules are no clearance
+  // work and no drone or swarm programs, and controlled data never goes into
+  // an AI tool, so a Defense award for that kind of work is a kill whatever
+  // the note could say. Read from the award text itself (claim and stored
+  // abstract), both halves required in one award: a Defense funder, and
+  // autonomy, unmanned systems, command and control, or weapons and targeting.
+  // A Defense award for anything else (a satellite's ground software, a
+  // logistics tool) passes here; the note rules about controlled data still
+  // apply to it.
+  clearance_required(ctx) {
+    const DEFENSE = /_9700_|Department of (the )?(Army|Navy|Air Force|Defense)|\b(U\.?S\.? )?(Army|Navy|Air Force|Space Force|Marine Corps)\b.{0,40}\b(contract|award|SBIR|STTR)|AFWERX|SpaceWERX|DARPA|Space Development Agency|Defense Innovation Unit/i;
+    const AUTONOMY = /autonom|unmanned|\bUAS\b|\bUAV\b|\bUxV|drone|swarm|counter-?UAS|command and control|common control|\bC2\b|weapon|munition|targeting|electronic warfare|kill chain|lethal|\bISR\b/i;
+    const CLEARANCE = /\b(secret|top secret|TS\/SCI)\b[^.]{0,40}\bclearance|clearance (is )?required|active (security )?clearance/i;
+    const text = (e) => `${e.claim ?? ''}\n${e.body ?? ''}`;
+    const hit = ctx.evidence.find((e) => ['contract_award', 'announcement', 'news_event'].includes(e.kind)
+      && DEFENSE.test(text(e)) && AUTONOMY.test(text(e)));
+    if (hit) {
+      return { outcome: 'kill', reason: 'A Defense award for autonomy, unmanned systems, command and ' +
+        'control or weapons: no clearance work and no drone or swarm programs, and its data is likely ' +
+        `controlled. "${String(hit.claim).slice(0, 160)}"`, evidence_id: hit.id };
+    }
+    const cleared = ctx.evidence.find((e) => ['firm_fact', 'firm_profile', 'web_fact', 'web_page', 'staff_listing']
+      .includes(e.kind) && CLEARANCE.test(text(e)));
+    if (cleared) {
+      return { outcome: 'kill', reason: 'The firm\'s own pages say its work needs a security clearance.',
+        evidence_id: cleared.id };
+    }
+    return { outcome: 'pass', reason: 'No Defense award for autonomy, unmanned systems, command and control ' +
+      'or weapons on file, and no stated clearance requirement.', evidence_id: null };
+  },
+
   capability_already_staffed(ctx) {
     const titles = ctx.gate.capability_titles ?? capabilityTitles(ctx.cfg);
     if (!titles.length) return null;

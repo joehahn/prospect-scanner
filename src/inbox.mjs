@@ -235,7 +235,9 @@ async function ingest(fields, assistant = false) {
 }
 
 async function ingestOne(fields, assistant = false) {
-  const text = (fields.text ?? '').trim();
+  // Bare \r line breaks normalised (2026-12-14), as in `lead paste`: the name
+  // matcher below reads lines too.
+  const text = (fields.text ?? '').replace(/\r\n?/g, '\n').trim();
   if (!text) throw new Error('Nothing pasted.');
   let personId = (fields.person ?? '').trim();
   if (!personId) {
@@ -511,14 +513,26 @@ function notesPanel(back) {
   const rows = db.prepare(`SELECT n.*, r.person_id FROM assistant_notes n LEFT JOIN paste_refusals r ON r.id = n.refusal_id
       WHERE n.done_at IS NULL ORDER BY n.id DESC LIMIT 20`).all();
   if (!rows.length) return '';
-  return `<div style="margin:0;padding:10px 16px;background:#eaf6ee;color:#173b26;font:13px system-ui,sans-serif;border-bottom:2px solid #7cbf94">
-<b>Notes from the assistant: ${rows.length}</b>
+  // COLLAPSED (2026-12-14, the operator: "this is too long, make it
+  // collapsable"). She pastes whole cards and search pages into a note, so the
+  // panel is a closed <details> with the count on its summary, and each note
+  // shows its first lines with the rest behind "more". A reply already given
+  // shows on the summary line so a settled note reads at a glance.
+  const CUT = 240;
+  const body = (t) => {
+    const s = String(t ?? '');
+    if (s.length <= CUT) return `<div style="white-space:pre-wrap;margin:3px 0">${esc(s)}</div>`;
+    return `<details style="margin:3px 0"><summary style="cursor:pointer;white-space:pre-wrap">${esc(s.slice(0, CUT).trimEnd())}… <u>more</u></summary>`
+      + `<div style="white-space:pre-wrap">${esc(s.slice(CUT))}</div></details>`;
+  };
+  return `<details style="margin:0;padding:10px 16px;background:#eaf6ee;color:#173b26;font:13px system-ui,sans-serif;border-bottom:2px solid #7cbf94">
+<summary style="cursor:pointer"><b>Notes from the assistant: ${rows.length}</b>${rows.some((n) => !n.reply) ? ` · ${rows.filter((n) => !n.reply).length} without a reply` : ' · all replied'}</summary>
 ${rows.map((n) => `<div style="border-top:1px solid #b9dcc6;padding:8px 0">
 <span style="opacity:.7">#${n.id} · ${esc(new Date(n.created_at).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }))}${n.refusal_id ? ` · on refused paste #${n.refusal_id}${n.person_id ? ` (${esc(n.person_id)})` : ''}` : ''}${n.page ? ` · from ${esc(n.page)}` : ''}</span>
-<div style="white-space:pre-wrap;margin:3px 0">${esc(n.text)}</div>
+${body(n.text)}
 <form method="post" action="/assistant-note-reply"><input type="hidden" name="id" value="${n.id}"><input type="hidden" name="back" value="${esc(back)}">
 <input name="reply" value="${esc(n.reply ?? '')}" placeholder="Reply she will see" style="width:28em">
-<button name="do" value="reply">Reply</button> <button name="do" value="done">Done</button></form></div>`).join('')}</div>`;
+<button name="do" value="reply">Reply</button> <button name="do" value="done">Done</button></form></div>`).join('')}</details>`;
 }
 
 function refusalPanel(back) {

@@ -338,7 +338,10 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
     // COLOR BY HOW THEY ANSWERED (2026-12-11, the operator: "color code positive
     // (green?) ... or neutral in blue? ... negative (bold black?)"). Black is the
     // page's text color, so it stays readable in the dark theme.
-    const REPLY_STYLE = { positive: 'color:var(--good);font-weight:600', neutral: 'color:var(--acc);font-weight:600', negative: 'font-weight:700' };
+    // Negative in dark red, bold (2026-12-13, the operator: "change black
+    // negative to dark red"): the page's red darkened a fifth, so it follows
+    // the theme (deep red on light, muted rose on dark).
+    const REPLY_STYLE = { positive: 'color:var(--good);font-weight:600', neutral: 'color:var(--acc);font-weight:600', negative: 'color:color-mix(in srgb, var(--bad) 80%, black);font-weight:700' };
     const replyMark = (x) => (REPLY_STYLE[x] ? `<span style="${REPLY_STYLE[x]}">${esc(x)}</span>` : esc(x ?? ''));
     panels.replies = {
       title: 'Replies from people',

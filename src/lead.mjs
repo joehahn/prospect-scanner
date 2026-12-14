@@ -731,6 +731,11 @@ async function paste(db, cfg, args) {
     : readFileSync(0, 'utf8');
   if (!body.trim()) throw new Error('nothing to paste: stdin was empty and no --file given');
   // Never the messaging overlay: his conversations, not the subject (profile-identity.mjs).
+  // LINE BREAKS AS \r (2026-12-14). From 12-11 every paste arrived with bare
+  // carriage returns between lines, so each profile read as one long line and
+  // anything that reads line by line (the comment check's post dates) saw
+  // nothing. Normalised here, where every paste enters, CLI or inbox.
+  body = body.replace(/\r\n?/g, '\n');
   body = withoutMessaging(body);
 
   // A PROFILE PASTED ONTO THE WRONG CARD becomes that person's record: on

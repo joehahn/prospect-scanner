@@ -78,7 +78,7 @@ const UNIT_DAYS = { m: 1 / 1440, h: 1 / 24, d: 1, w: 7, mo: 30, yr: 365 };
 
 /** The Activity section of a pasted profile, or null when it has none. */
 export function activitySection(body) {
-  const lines = String(body ?? '').split('\n');
+  const lines = String(body ?? '').split(/\r\n?|\n/);
   // LinkedIn prints the heading alone; a profile summarized by hand often writes
   // it with the follower count ("Activity (1,200 followers)", "Activity: ...").
   const start = lines.findIndex((l) => /^Activity\s*($|[:(·])/.test(l.trim()));
@@ -97,7 +97,7 @@ export function activitySection(body) {
 export function postAges(section, pastedAt, now = new Date()) {
   const pasted = new Date(pastedAt);
   const ages = [];
-  for (const raw of String(section ?? '').split('\n')) {
+  for (const raw of String(section ?? '').split(/\r\n?|\n/)) {
     const l = raw.trim();
     let d = null; let m;
     if ((m = l.match(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:, (\d{4}))?(?![\d])/))) {
