@@ -39,6 +39,9 @@
 //   specialty:  what a firm's own site must say it does to be admitted (npm run firms)
 //   exemplars:  person ids the operator wants more of; when named, admission compares
 //               each firm's site with theirs instead of testing `specialty`
+//   teams_with_ai_sellers: true where a firm of the target's kinds, headquartered in
+//               its countries, is a partner even though it sells AI work itself
+//               (the router otherwise offers such a firm nothing)
 //
 // Nothing about any particular operator is written here; see CLAUDE.md.
 
@@ -179,6 +182,29 @@ export function describeForJudge(b) {
   const targets = (b.targets ?? []).map((t) => `- ${t.name}: ${t.description}`
     + (t.examples?.length ? `\n    e.g. ${t.examples.slice(0, 3).join('; ')}` : ''));
   return ['## The operator', 'Offers:', ...offers, '', 'The kinds of client they look for:', ...targets].join('\n');
+}
+
+/**
+ * Whether a firm that sells AI work is still a partner: a live target with
+ * `teams_with_ai_sellers` names its kind, and either `npm run firms` admitted
+ * the firm under that target (its own site was read against the target's
+ * specialty) or its headquarters is in the target's countries. Admission is
+ * the main test: firms of this shape are often registered in the US with
+ * their engineers abroad, so a headquarters address alone misses them.
+ */
+export function teamsWithAiSellers(business, org) {
+  return (business?.targets ?? []).some((t) => !isRetired(t) && t.teams_with_ai_sellers
+    && (t.where?.kinds ?? []).includes(org?.kind)
+    && ((org?.admitted_under ?? []).includes(t.name)
+      || (t.where?.countries?.length && org?.hq && inCountries(org.hq, t.where.countries))));
+}
+
+/** The targets `npm run firms` admitted a firm under, by name. */
+export function admittedUnder(db, orgId) {
+  const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'firm_candidates'`).get();
+  if (!has) return [];
+  return db.prepare(`SELECT DISTINCT target FROM firm_candidates WHERE org_id = ? AND status IN ('admitted', 'in_book')`)
+    .all(orgId).map((r) => r.target);
 }
 
 /** Whether a title is one of a target's `seats`, matched as words anywhere in it. */

@@ -27,7 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, startRun, finishRun } from './db.mjs';
-import { loadBusiness, credentialText } from './business.mjs';
+import { loadBusiness, credentialText, admittedUnder } from './business.mjs';
 import { operatorSaidLines } from './operator-said.mjs';
 import { boardLines } from './boards.mjs';
 import { recheckPages } from './recheck-pages.mjs';
@@ -716,7 +716,8 @@ async function main() {
           .get(org.id, ...SELLING).c > 0;
         const c = buyerForOrg(cfg, { kind: org.kind, referralValue: person.referral_value,
           warm: Boolean(String(person.prior_relationship ?? '').trim()),
-          staffed, hasVendorTrigger, org, capabilityAuthority: person.capability_authority });
+          staffed, hasVendorTrigger, org: { ...org, admitted_under: admittedUnder(db, org.id) },
+          capabilityAuthority: person.capability_authority });
         // THE READ'S CHOICE STANDS OVER THE FIRM-KIND ROUTER (2026-09-27). The
         // read, which hears the operator's own call, chose an offer; the router
         // then refused "no pitch fits" on the firm's kind alone, for a first

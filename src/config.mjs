@@ -17,7 +17,7 @@ import { knownModels } from './models.mjs';
 // The rank-first rule is imported rather than reimplemented so the two matchers
 // cannot drift on it.
 import { seatMatchesWithRankFirst } from './targeting.mjs';
-import { overlayBusiness } from './business.mjs';
+import { overlayBusiness, readBusinessFile, teamsWithAiSellers } from './business.mjs';
 import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1460,6 +1460,18 @@ export function buyerForOrg(cfg, { kind, hasVendorTrigger = false, referralValue
       if (org.sells_ai_delivery === 0 && org.sells_ai_advisory === 0 && has('senior_capacity')) {
         return { id: 'senior_capacity',
           why: 'partner firm that sells platform or IT work and has no AI bench — be the AI hand it brings into its clients\' work, by the hour' };
+      }
+      // A FIRM ABROAD THAT SELLS AI AND LACKS A SENIOR HAND WITH ITS US CLIENTS
+      // (2026-12-15, the operator: "yes"). Its engineers are abroad and nobody
+      // senior sits with the client; the pitch is to be that person on the
+      // work, at the posted rate, which its own AI bench does not supply. Only
+      // where a target says so (`teams_with_ai_sellers`), since overflow_bench's
+      // lesson still holds elsewhere: a firm that builds AI reads a note from an
+      // independent as an application.
+      if ((org.sells_ai_delivery === 1 || org.sells_ai_advisory === 1) && has('senior_capacity')
+          && teamsWithAiSellers(readBusinessFile(), org)) {
+        return { id: 'senior_capacity',
+          why: 'engineering firm abroad selling into the US — be the senior hand with its US clients on the work, by the hour' };
       }
       return { id: null, why:'sells AI delivery — overflow_bench is retired and buyers_side never fits a firm that judges vendors for a living' };
     case 'marketplace':

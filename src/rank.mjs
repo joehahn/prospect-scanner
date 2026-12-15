@@ -14,6 +14,7 @@
 //   npm run rank -- --explain <org_id>   show every component for one firm
 
 import { openDb, startRun, finishRun } from './db.mjs';
+import { admittedUnder } from './business.mjs';
 import { loadConfig, buyer as resolveBuyer, packageForBuyer, buyerForOrg, capabilityTitles,
   notSalesSql, geoBucketOf, workForFacts, firmIsStaffed,
   titleFitsBuyer } from './config.mjs';
@@ -1140,7 +1141,8 @@ function main() {
       // part it happened to know about.
       const staffed = firmIsStaffed(db, org.id, CAPABILITY_TITLES, today);
 
-      const choice = buyerForOrg(cfg, { kind: org.kind, hasVendorTrigger, staffed, org });
+      const choice = buyerForOrg(cfg, { kind: org.kind, hasVendorTrigger, staffed,
+        org: { ...org, admitted_under: admittedUnder(db, org.id) } });
       const chosen = choice?.id ? resolveBuyer(cfg, choice.id) : null;
       // Within the chosen pitch, the service the EVIDENCE fits -- not the
       // cheapest one. See packageForBuyer in config.mjs for why that mattered.
