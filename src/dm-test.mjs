@@ -1,0 +1,118 @@
+// THE DM PLAYBOOK TEST: does a quieter way in, then a human conversation, beat
+// the connection note and the open-door follow-up?
+//
+// Asked by the operator on 2026-12-16, after a workshop on LinkedIn direct
+// messages: "lets playtest [the speaker's] suggestions on a fraction of outgoing notes,
+// maybe 25-33%". The playbook it tests:
+//   1. The connection request goes out with no note, or with one short tailored
+//      line about something of theirs (a talk, a post, a new role). No pitch,
+//      nothing about what the operator does.
+//   2. After an accept, one message in three parts: something specific about
+//      them, something human about the operator, one easy question answerable
+//      in a sentence. No offer, no AI, no call.
+//   3. Once they reply: conversation, then their goal and what blocks it, then
+//      something small and useful on that blocker, then -- only after they have
+//      engaged with it -- a short call.
+// The prompt side is prompts/dm-test.md; this file assigns and counts.
+//
+// ONE IN THREE, ROTATED, NOT CHOSEN. Every connection request on To write today
+// joins in turn: two controls (the note and follow-up as they are), then one
+// playbook person, whose arm alternates between `silent` and `one_line`. The
+// control arm is recorded too, so the comparison is between people who reached
+// the list the same way, not between the test and everyone ever written to.
+// What he actually sent is what gets counted; the arm only names the cohort.
+
+import { localDate } from './dates.mjs';
+
+export const ARMS = ['control', 'silent', 'one_line'];
+export const PLAYBOOK = new Set(['silent', 'one_line']);
+export const SILENT_MARK = '(silent connection request, no note)';
+/** Days a request has had to be accepted, or a message to be answered, before it counts. */
+export const MATURE_DAYS = 14;
+export const STARTED = '2026-12-16';
+
+export function ensureTable(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS dm_test (
+    person_id   TEXT PRIMARY KEY REFERENCES people(id),
+    arm         TEXT NOT NULL CHECK (arm IN ('control', 'silent', 'one_line')),
+    assigned_at TEXT NOT NULL)`);
+}
+
+/** A person's arm, or null if they are not in the test. */
+export function armOf(db, personId) {
+  ensureTable(db);
+  return db.prepare('SELECT arm FROM dm_test WHERE person_id = ?').get(personId)?.arm ?? null;
+}
+
+/** The arm the next person takes: control, control, playbook, with the playbook arm alternating. */
+export function nextArm(db) {
+  ensureTable(db);
+  const n = db.prepare('SELECT COUNT(*) n FROM dm_test').get().n;
+  if (n % 3 !== 2) return 'control';
+  const last = db.prepare(`SELECT arm FROM dm_test WHERE arm != 'control'
+      ORDER BY assigned_at DESC, rowid DESC LIMIT 1`).get()?.arm;
+  return last === 'silent' ? 'one_line' : 'silent';
+}
+
+/**
+ * Give each candidate, in order, the next arm in the rotation. Already
+ * assigned people keep theirs. Returns a map of person to arm for all given.
+ */
+export function assign(db, personIds, now = new Date().toISOString()) {
+  ensureTable(db);
+  const has = db.prepare('SELECT arm FROM dm_test WHERE person_id = ?');
+  const ins = db.prepare('INSERT INTO dm_test (person_id, arm, assigned_at) VALUES (?, ?, ?)');
+  const out = new Map();
+  for (const id of personIds) {
+    const prior = has.get(id)?.arm;
+    if (prior) { out.set(id, prior); continue; }
+    const arm = nextArm(db);
+    ins.run(id, arm, now);
+    out.set(id, arm);
+  }
+  return out;
+}
+
+/** The test arm a draft belongs to, for drafts.test_arm: playbook arms only. */
+export function draftArm(db, personId) {
+  const a = armOf(db, personId);
+  return PLAYBOOK.has(a) ? `dm_${a}` : null;
+}
+
+/**
+ * Per arm: connection requests sent, accepted (of those MATURE_DAYS old),
+ * first messages after an accept, and replies to them (of those mature), and
+ * conversations that reached a call or a positive reply.
+ */
+export function results(db, { now = Date.now() } = {}) {
+  ensureTable(db);
+  const cutoff = localDate(new Date(now - MATURE_DAYS * 86_400_000));
+  const people = db.prepare('SELECT person_id, arm FROM dm_test').all();
+  const cr = db.prepare(`SELECT o.id, o.sent_at, o.message_text,
+      EXISTS (SELECT 1 FROM responses r WHERE r.outreach_id = o.id AND r.sentiment = 'accepted') acc
+    FROM outreach o WHERE o.person_id = ? AND o.channel = 'linkedin_connect_note' AND o.sent_at >= ?
+    ORDER BY o.sent_at LIMIT 1`);
+  const after = db.prepare(`SELECT o.id, o.sent_at,
+      EXISTS (SELECT 1 FROM responses r WHERE r.outreach_id = o.id
+              AND COALESCE(r.sentiment, '') NOT IN ('accepted', 'bounced')) replied,
+      EXISTS (SELECT 1 FROM responses r WHERE r.outreach_id = o.id AND r.sentiment = 'positive') positive
+    FROM outreach o WHERE o.person_id = ? AND o.channel = 'linkedin_message' AND o.sent_at > ?
+    ORDER BY o.sent_at`);
+  const out = Object.fromEntries(ARMS.map((a) => [a, { people: 0, sent: 0, silentSent: 0, mature: 0, accepted: 0,
+    messaged: 0, msgMature: 0, replied: 0, positive: 0 }]));
+  for (const { person_id: id, arm } of people) {
+    const t = out[arm]; t.people++;
+    const c = cr.get(id, STARTED);
+    if (!c) continue;
+    t.sent++;
+    if (String(c.message_text ?? '').trim() === SILENT_MARK) t.silentSent++;
+    if (String(c.sent_at).slice(0, 10) <= cutoff) { t.mature++; if (c.acc) t.accepted++; }
+    const msgs = after.all(id, c.sent_at);
+    if (!msgs.length) continue;
+    t.messaged++;
+    if (String(msgs[0].sent_at).slice(0, 10) <= cutoff) t.msgMature++;
+    if (msgs.some((m) => m.replied)) t.replied++;
+    if (msgs.some((m) => m.positive)) t.positive++;
+  }
+  return { arms: out, matureDays: MATURE_DAYS, started: STARTED };
+}

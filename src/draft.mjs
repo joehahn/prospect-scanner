@@ -44,6 +44,7 @@ import { heading, bold, dim } from './report.mjs';
 import { retense, upcomingTalks } from './events.mjs';
 import { voiceFor, chooseArm, splitVoice, isFollowup, PICKED_PROMPT, EDITS_PROMPT, RECENT_PROMPT } from './voice-examples.mjs';
 import { localDate } from './dates.mjs';
+import { armOf as dmArmOf, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // A REPLAY MAY DRAFT UNDER AN EARLIER VERSION of these instructions, to measure
@@ -54,6 +55,7 @@ const PROMPT_FILE = (process.argv.includes('--no-store') && process.env.DRAFT_PR
 
 const GLANCE_FILE = 'prompts/glance-notes.md';
 const PROOF_STEP_FILE = 'prompts/followup-proof-step.md';
+const DM_TEST_FILE = 'prompts/dm-test.md';
 const GLANCE_SCHEMA = {
   type: 'object', additionalProperties: false,
   required: ['why_them', 'hook', 'offer', 'check', 'verdict', 'verdict_why'],
@@ -959,11 +961,24 @@ async function main() {
   // 11-17 he cut the proof every time and kept only the question, so the two
   // arms went out as one note and the test could measure nothing. Every
   // follow-up is the open door again; drafts already made keep their arm.
-  const testArm = null;
-  if (testArm) console.log(dim(`  follow-up test arm: ${testArm}`));
+  // THE DM PLAYBOOK TEST (2026-12-16, src/dm-test.mjs, prompts/dm-test.md): one
+  // person in three, rotated. Its silent arm sends the request with no note, so
+  // there is nothing to draft; its one-line arm, its first message after an
+  // accept and its later messages each take a part of the playbook.
+  const dmArm = dmArmOf(db, personId);
+  const dmPart = !DM_PLAYBOOK.has(dmArm) ? null
+    : channel === 'linkedin_connect_note' ? (dmArm === 'one_line' ? 'A' : 'silent')
+    : channel === 'linkedin_message' ? (followup ? 'B' : 'C') : null;
+  if (dmPart === 'silent' && !revise) {
+    throw new Error(`${person.name} is in the DM test's silent arm: send the connection request with no note `
+      + 'and press "Sent as silent CR" on the card. Nothing to draft until they accept.');
+  }
+  const testArm = dmPart ? `dm_${dmArm}` : null;
+  if (testArm) console.log(dim(`  DM test arm: ${dmArm}, part ${dmPart}`));
   const capNote = (channel === 'linkedin_connect_note'
     ? `\n\nCHARACTER LIMIT: ${CONNECT_NOTE_MAX} characters for the note, spaces included.` : '')
-    + (testArm === 'proof_step' ? `\n\n${promptBody(PROOF_STEP_FILE)}` : '');
+    + (testArm === 'proof_step' ? `\n\n${promptBody(PROOF_STEP_FILE)}` : '')
+    + (dmPart && dmPart !== 'silent' ? `\n\n${promptBody(DM_TEST_FILE)}\n\nTHIS NOTE IS PART ${dmPart} of the playbook above.` : '');
   // Generous: max_tokens covers thinking plus the note plus the NOTES section.
   // A note is ~400 tokens; the rest is headroom for reasoning over the dossier.
   const res = await complete(db, runId, {

@@ -117,7 +117,14 @@ export function worthPasting(db, { from, n = 10 } = {}) {
     if (c[Math.floor(c.length / 2)] !== from) continue;
     const half = rs.length / 2;
     const said = (re, f) => rs.filter((r) => re.test(f(r))).length;
-    if (rs.filter((r) => r.owner === 'owns').length <= half) continue;
+    // A SEAT THAT INFLUENCES THE WORK COUNTS TOO (2026-12-16, the operator: "can we
+    // feed her more of other cards instead?" of research-award ones). Owning it
+    // was required, and that alone held back 1,023 of 2,203 rated 2s, so the list
+    // ran to a handful while the assistant had time to spare. Who owns the work
+    // is what a profile settles; the 2s lifted since 12-01 accepted as often as
+    // other 3s (19% against 20%). Owners still rank first (score, below).
+    const owns = rs.filter((r) => r.owner === 'owns').length;
+    if (rs.filter((r) => r.owner === 'owns' || r.owner === 'influences').length <= half) continue;
     if (rs.filter((r) => r.need === 'none').length >= half) continue;
     if (said(STRUCTURAL, (r) => `${r.reason} ${r.value_why}`)) continue;
     // Under one of the operator's targets, in the judge's own reading.
@@ -130,7 +137,7 @@ export function worthPasting(db, { from, n = 10 } = {}) {
     if (thin <= half) continue;
     const soon = rs.some((r) => r.timing_days != null && r.timing_days <= 120);
     out.push({ ...rs[0], rating: from, score: c.reduce((a, b) => a + b, 0) + thin
-      + Math.max(...rs.map((r) => Number(r.value) || 0)) + (soon ? 1 : 0) });
+      + Math.max(...rs.map((r) => Number(r.value) || 0)) + (soon ? 1 : 0) + (owns > half ? 3 : 0) });
   }
   out.sort((a, b) => b.score - a.score || String(a.name).localeCompare(String(b.name)));
   const firms = new Set();

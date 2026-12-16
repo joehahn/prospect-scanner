@@ -18,6 +18,7 @@
 //
 // Usage:  npm run inbox           then open the printed URL
 
+import { SILENT_MARK } from './dm-test.mjs';
 import { createServer } from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, readFileSync, existsSync, statSync, rmSync } from 'node:fs';
@@ -780,7 +781,8 @@ async function note(fields) {
     if (fields.free) args.push('--free');
     // "it went out as is": the send-time check found something, he looked, and
     // the note went out that way regardless (src/send-check.mjs).
-    if (fields.checked) args.push('--checked');
+    // A silent request (src/dm-test.mjs) has no words for the send check to read.
+    if (fields.checked || body === SILENT_MARK) args.push('--checked');
     // NOT execFileSync (2026-12-07): a synchronous call froze every page for as
     // long as the send took to record, 43 s once while drafts were running.
     // No rebuild (2026-12-07): the card is read live (/cards).

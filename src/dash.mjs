@@ -12,6 +12,7 @@
 // Usage:  npm run dash            writes data/dashboard.html
 //         npm run dash -- --open  and opens it
 
+import { assign as dmAssign, armOf as dmArmOf, results as dmResults, SILENT_MARK, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
 import { writeFileSync as writeNow, renameSync, mkdirSync, readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 
 // WHOLE PAGES ONLY (2026-12-01, the operator: "i loaded next 5 to paste but
@@ -3004,6 +3005,7 @@ const noCardLink = (p) => `<a class="cardlink" href="#" data-nocard="1" data-car
 // row says the channel the rules pick. The order is still the judge's.
 const WRITE_LIST = 10;
 const WRITE_PASTED_DAYS = 7;
+const WRITE_REJUDGED_DAYS = 14;
 function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'write_queue'`).get()) return '';
   const mine = db.prepare(`SELECT q.person_id FROM write_queue q
@@ -3038,12 +3040,44 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
     firms.add(c.p.org_id); auto.push(c.p.person_id);
     isAward ? nAward++ : nPrivate++;
   }
+  // OLDER PASTES FILL A SHORT DAY (2026-12-16, the operator: "do 1"). On a day
+  // with fewer than ten fresh pastes the list ran to three while 262 people
+  // rated 3+ whose profiles were pasted more than a week ago had never been
+  // written to or decided against: past the window they left this list and
+  // lived only deep in Ready. They fill the private places left, but only where
+  // the judge has read them again in the last WRITE_REJUDGED_DAYS, so a rating
+  // resting on a dated reason that has since lapsed does not come back with it.
+  const rejudged = new Set(db.prepare(`SELECT person_id FROM judgments
+      WHERE created_at >= ? GROUP BY person_id`).pluck()
+    .all(new Date(Date.now() - WRITE_REJUDGED_DAYS * 864e5).toISOString()));
+  const everPasted = new Set(db.prepare(`SELECT DISTINCT person_id FROM evidence
+      WHERE kind = 'operator_profile'`).pluck().all());
+  if (nPrivate < WRITE_LIST) {
+    const older = [...cardOf.values()].filter((c) => c.rating >= 3 && !heldNow.has(c.p.person_id)
+        && everPasted.has(c.p.person_id) && !pasted.has(c.p.person_id) && rejudged.has(c.p.person_id)
+        && !award.has(c.p.org_id) && !written.has(c.p.person_id) && !mine.includes(c.p.person_id)
+        && !auto.includes(c.p.person_id) && !decidedAgainst(c))
+      .sort((a, b) => b.rating - a.rating || Number(b.pick.value) - Number(a.pick.value)
+        || (a.pick.timing_days ?? 9e9) - (b.pick.timing_days ?? 9e9));
+    for (const c of older) {
+      if (nPrivate >= WRITE_LIST) break;
+      if (firms.has(c.p.org_id)) continue;
+      firms.add(c.p.org_id); auto.push(c.p.person_id); nPrivate++;
+    }
+  }
   auto.sort((a, b) => award.has(cardOf.get(a).p.org_id) - award.has(cardOf.get(b).p.org_id));
   const rows = [...mine, ...auto];
   if (!rows.length) return '';
+  // THE DM PLAYBOOK TEST (2026-12-16, src/dm-test.mjs): every connection request
+  // on this list takes the next arm in the rotation, so one in three goes out the
+  // playbook's way. Assigned once; the card then says which.
+  const dmArm = dmAssign(db, rows.filter((id) => sendChannel(cardOf.get(id).p, d) === 'connection request'
+    && String(cardOf.get(id).p.degree ?? '') !== '1'));
   const item = (id, picked) => { const c = cardOf.get(id);
+    const t = dmArm.get(id);
     return `<li>${pasteCardLink(c.p)} · ${c.rating}/5 · ${esc(c.p.title ?? '')}, ${esc(c.p.org_name ?? '')}${
-      c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''} · <b>${esc(sendChannel(c.p, d))}</b>${picked ? ' · <i>your pick</i>' : ''}</li>`; };
+      c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''} · <b>${esc(t === 'silent'
+        ? 'connection request, NO note' : sendChannel(c.p, d))}</b>${DM_PLAYBOOK.has(t) ? ` · <i>DM test: ${t === 'silent' ? 'silent' : 'one line'}</i>` : ''}${picked ? ' · <i>your pick</i>' : ''}</li>`; };
   return `<section class="panel" id="ready-write"><h2>To write today: ${rows.length}</h2>
 <div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list and their profiles, each in its own tab">Open next 5 cards &amp; profiles</button></div>
 <p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days
@@ -3123,6 +3157,7 @@ the write above the skip. 1.00 is perfect, 0.50 a coin. Blind calls were made be
 <tbody>${row('all your calls since each judgment', sb.forward)}${row('blind calls only', sb.blind)}</tbody></table>
 <p class="dim">Changed your mind after seeing the judge: ${sb.changed}.</p></section>
 ${draftArmsPanel(db)}
+${dmTestPanel(db)}
 ${gradePredictsPanel(db)}`;
   // "Email or LinkedIn?" left this page 2026-11-19 (the channel-test record
   // stays in src/channel-test.mjs): the test stopped on 10-27, and Results charts sends and replies by channel.
@@ -3145,6 +3180,24 @@ ones you rewrite, a flag is worth acting on before you see the draft; if the two
 ${rows.map((r) => `<tr><td>${esc(r.check)}</td><td>${esc(r.label)}</td><td>${r.sent}</td><td><b>${pct(r.changed)}</b></td>
   <td>${r.rewritten} of ${r.sent}</td></tr>`).join('')}
 </tbody></table></section>`;
+}
+
+// THE DM PLAYBOOK TEST (2026-12-16, src/dm-test.mjs): one connection request in
+// three goes out silent or with one line, and its follow-ups take the playbook.
+// Accepts count on requests MATURE_DAYS old; replies on any message after one.
+function dmTestPanel(db) {
+  const r = dmResults(db);
+  const name = { control: 'your usual note', silent: 'silent request', one_line: 'one short line' };
+  const pct = (a, b) => (b ? `${a} of ${b} (${Math.round((100 * a) / b)}%)` : '—');
+  return `<section class="panel"><h2>DM playbook test</h2>
+<p class="lead">Since ${esc(r.started)}, every third connection request on To write today goes out silent or with one
+short line, and whoever accepts gets the three-part message (them, you, one easy question). The others are the control.
+Accepts count once a request is ${r.matureDays} days old. Read around 2027-01-29.</p>
+<table><thead><tr><th></th><th>assigned</th><th>sent</th><th>accepted</th><th>messaged after</th><th>replied</th><th>positive</th></tr></thead>
+<tbody>${['control', 'silent', 'one_line'].map((a) => { const t = r.arms[a];
+    return `<tr><td>${name[a]}</td><td>${t.people}</td><td>${t.sent}</td><td>${pct(t.accepted, t.mature)}</td>
+<td>${t.messaged}</td><td>${pct(t.replied, t.messaged)}</td><td>${t.positive}</td></tr>`; }).join('')}</tbody></table>
+<p class="dim">About 15–20 people per arm by late January: only a large gap means anything.</p></section>`;
 }
 
 function draftArmsPanel(db) {
@@ -3361,7 +3414,12 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
   // rather than as a note that happens to be strange, or the operator edits an
   // explanation and sends it.
   const declined = draft?.body && isDeclined(draft.body);
-  const body = esc(declined ? '' : (draft?.body ? noteOnly(draft.body) : ''));
+  // THE DM PLAYBOOK TEST (src/dm-test.mjs): a silent-arm request has no note,
+  // so the box holds the marker that records it as one.
+  const dmArm = dmArmOf(db, p.person_id);
+  const silentCr = dmArm === 'silent' && !sentAlready && String(p?.degree ?? '') !== '1'
+    && !db.prepare(`SELECT 1 FROM outreach WHERE person_id = ? AND channel = 'linkedin_connect_note'`).get(p.person_id);
+  const body = esc(declined ? '' : (draft?.body ? noteOnly(draft.body) : silentCr ? SILENT_MARK : ''));
   const subject = esc(draft?.subject ?? '');
   const svc = esc(draft?.package_id ?? p.service_id ?? '');
   // A draft already sent does not choose the next channel: after an accepted
@@ -3387,7 +3445,13 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
       WHERE person_id = ? AND release_after > date('now', 'localtime')`).get(p.person_id);
   const holdLine = hold ? `<p class="warn" style="margin:.4em 0"><b>Write on or after ${esc(hold.release_after)}</b>${
     hold.condition ? ` — ${esc(hold.condition)}` : ''}</p>` : '';
-  return `${holdLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
+  const dmLine = !DM_PLAYBOOK.has(dmArm) ? ''
+    : `<p class="warn" style="margin:.4em 0"><b>DM test (${dmArm === 'silent' ? 'silent' : 'one line'}):</b> ${silentCr
+      ? 'send the connection request with <b>no note</b>, then press Sent as silent CR.'
+      : String(p?.degree ?? '') === '1'
+        ? 'after the accept: something specific about them, something human about you, one easy question. No offer, no AI, no call. Once they reply: their goal, then the blocker, then something useful, then a call.'
+        : 'one short line about something of theirs, nothing about you. Press Draft for it.'}</p>`;
+  return `${holdLine}${dmLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
     ? (declined ? ` <b class="dim">— the stage declined to draft one</b>`
       : ` <span class="dim">v${esc(draft.version)}, ${esc(String(draft.created_at).slice(0, 10))}</span>${declined ? '' : gradeLine(draft).mark}`)
     : ` <span class="dim">— ${sentAlready ? 'none since the one sent' : 'none yet'}</span>`}</summary>
@@ -3409,7 +3473,7 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
       <textarea name="body" rows="12" placeholder="No draft yet. Press Draft.">${body}</textarea>
       <p class="nbcount dim" data-max="${CONNECT_NOTE_MAX}"${ch === 'linkedin_connect_note' ? '' : ' hidden'}></p>
       <div class="nbrow">
-        <button type="submit" name="do" value="sent" class="sent">Sent as ${esc(({ email: 'Email', linkedin_inmail: 'InMail', linkedin_connect_note: 'Connection note', linkedin_message: 'LinkedIn message' })[ch] ?? ch)}</button>
+        <button type="submit" name="do" value="sent" class="sent">Sent as ${silentCr && ch === 'linkedin_connect_note' ? 'silent CR' : esc(({ email: 'Email', linkedin_inmail: 'InMail', linkedin_connect_note: 'Connection note', linkedin_message: 'LinkedIn message' })[ch] ?? ch)}</button>
         ${ch === 'linkedin_inmail' ? '<label class="nbnote"><input type="checkbox" name="free" value="1"> free (Open Profile, no credit spent)</label>' : ''}
         <label class="nbnote"><input type="checkbox" name="checked" value="1"> it went out as is (skip the send check)</label>
         <span class="nbnote">Sent records the box above exactly as it stands — edit it first.</span>

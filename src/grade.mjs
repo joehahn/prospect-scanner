@@ -271,7 +271,14 @@ async function main() {
       + (d.test_arm === 'proof_step' ? '\n\n## A live test\n\nThis follow-up is in the proof_step arm of an '
         + 'approved test: one proof point with its link and one short question the reader can answer in a few '
         + 'words are allowed here and are not a channel-rule or tactic failure. A call, meeting, demo or referral '
-        + 'ask still is.' : '');
+        + 'ask still is.' : '')
+      // THE DM PLAYBOOK TEST (2026-12-16, prompts/dm-test.md): a short line with no
+      // offer, or a three-part message with no offer, is the arm, not a missing beat.
+      + (/^dm_/.test(d.test_arm ?? '') ? '\n\n## A live test\n\nThis note is in the DM playbook arm of an '
+        + 'approved test (prompts/dm-test.md): a connection line with no pitch and nothing about the operator, or a '
+        + 'message after an accept made of one specific thing about them, one human fact about the operator and one '
+        + 'easy question, with no offer, link or call, is the arm and is not a missing-offer or missing-beat failure. '
+        + 'Invented facts, unsourced claims and a call ask before they have engaged with something useful still are.' : '');
 
     // Code, not model: the literal screen and the length limit.
     const literal = neverClaimHits(text, neverClaim);

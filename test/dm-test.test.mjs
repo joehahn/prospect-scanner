@@ -1,0 +1,40 @@
+// The DM playbook test puts one connection request in three into the playbook,
+// alternating silent and one-line, and counts accepts only on mature requests.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
+import { assign, armOf, draftArm, results, SILENT_MARK } from '../src/dm-test.mjs';
+
+const fresh = () => {
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE people (id TEXT PRIMARY KEY);
+    CREATE TABLE outreach (id INTEGER PRIMARY KEY, person_id TEXT, channel TEXT, sent_at TEXT, message_text TEXT);
+    CREATE TABLE responses (id INTEGER PRIMARY KEY, outreach_id INTEGER, sentiment TEXT)`);
+  for (const id of 'abcdefgh') db.prepare('INSERT INTO people (id) VALUES (?)').run(id);
+  return db;
+};
+
+test('two controls, then a playbook arm, alternating silent and one line', () => {
+  const db = fresh();
+  const m = assign(db, [...'abcdef']);
+  assert.deepEqual([...m.values()], ['control', 'control', 'silent', 'control', 'control', 'one_line']);
+  assert.equal(assign(db, ['c']).get('c'), 'silent', 'an assigned person keeps the arm');
+  assert.equal(armOf(db, 'zz'), null);
+  assert.equal(draftArm(db, 'c'), 'dm_silent');
+  assert.equal(draftArm(db, 'a'), null);
+});
+
+test('accepts count on mature requests; replies on messages after the request', () => {
+  const db = fresh();
+  assign(db, [...'abc']);
+  const now = Date.parse('2027-01-20T12:00:00Z');
+  const ins = db.prepare('INSERT INTO outreach (id, person_id, channel, sent_at, message_text) VALUES (?, ?, ?, ?, ?)');
+  ins.run(1, 'c', 'linkedin_connect_note', '2026-12-17', SILENT_MARK);
+  ins.run(2, 'c', 'linkedin_message', '2026-12-20', 'hi');
+  ins.run(3, 'a', 'linkedin_connect_note', '2027-01-15', 'note');
+  db.prepare("INSERT INTO responses (outreach_id, sentiment) VALUES (1, 'accepted'), (2, 'positive'), (3, 'accepted')").run();
+  const r = results(db, { now }).arms;
+  assert.deepEqual([r.silent.sent, r.silent.silentSent, r.silent.mature, r.silent.accepted], [1, 1, 1, 1]);
+  assert.deepEqual([r.silent.messaged, r.silent.replied, r.silent.positive], [1, 1, 1]);
+  assert.deepEqual([r.control.sent, r.control.mature, r.control.accepted], [1, 0, 0], 'a 5-day-old request is not counted yet');
+});

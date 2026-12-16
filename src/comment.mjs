@@ -403,7 +403,13 @@ async function postOne(db, args) {
     const people = db.prepare(`SELECT p.*, EXISTS (SELECT 1 FROM outreach o WHERE o.person_id = p.id) AS written
         FROM people p`).all();
     const hits = matchPoster(text, people);
-    if (!hits.length) throw new Error('No card has the name this post opens with. Paste their profile first, or give --person.');
+    if (!hits.length) {
+      // NAME THE POSTER (2026-12-16): the refusal said only that no card matched,
+      // and the poster was a 2nd-degree connection who had never been a prospect.
+      const who = text.split('\n').map((l) => l.trim()).find((l) => l && !/^view\b/i.test(l) && !/^feed post/i.test(l)) ?? '';
+      throw new Error(`No card has the name this post opens with${who ? ` ("${who.slice(0, 60)}")` : ''}: `
+        + 'they are not in the book. Paste their profile first, or give --person.');
+    }
     if (hits.length > 1) throw new Error(`More than one card has this name: ${hits.map((p) => p.id).join(', ')}. Give --person.`);
     person = hits[0];
   }
