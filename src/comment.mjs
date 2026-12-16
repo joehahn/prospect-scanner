@@ -28,7 +28,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, startRun, finishRun } from './db.mjs';
+import { openDb, startRun, finishRun, slugify } from './db.mjs';
 import { loadConfig } from './config.mjs';
 import { loadBusiness, liveOffers } from './business.mjs';
 import { complete, promptBody } from './models.mjs';
@@ -383,6 +383,76 @@ export function matchPoster(text, people) {
   return written.length ? written : best;
 }
 
+const POSTER_PROMPT = 'prompts/feed-poster.md';
+const POSTER_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['worth_card', 'why', 'name', 'title', 'org_name', 'kind'],
+  properties: {
+    worth_card: { type: 'boolean' },
+    why: { type: 'string', description: 'One line: the seat and why it fits a target, or which test it fails.' },
+    name: { type: 'string', description: 'The author\'s name as shown.' },
+    title: { type: 'string', description: 'Their current title, from the headline.' },
+    org_name: { type: 'string', description: 'The organization they work in now, from the headline; "" if none.' },
+    kind: { type: 'string', enum: ['end_client', 'public_body', 'investor', 'advisor', 'delivery_firm', 'individual'] },
+  },
+};
+
+/** The author's name, degree and headline from the top of a copied feed post. */
+export function posterOf(text) {
+  const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const view = lines.findIndex((l) => /^view\b.*profile$/i.test(l));
+  const rest = view >= 0 ? lines.slice(view + 1) : lines.filter((l) => !/^feed post/i.test(l));
+  const name = rest[0] ?? '';
+  const deg = rest.slice(1, 3).find((l) => /^[•·]?\s*(1st|2nd|3rd\+?)$/.test(l));
+  const degree = deg ? Number(deg.match(/\d/)[0]) : null;
+  const headline = rest.slice(1, 5).find((l) => l !== deg && !/^[•·]/.test(l) && !/^follow$/i.test(l)
+    && !/^\d+\s*[mhdw]\b/.test(l) && l !== name) ?? '';
+  return { name, degree, headline };
+}
+
+/**
+ * AN AUTHOR WITH NO CARD (2026-12-16, the operator: "decides if he is worth a
+ * card and if his post is worth a comment", and "put his card in the to paste
+ * section if worthy"). One cheap call decides from the headline and the post;
+ * a yes files the firm and the person, asks for their profile (lead paste-ask),
+ * and the post then goes through the same comment check as any other. A no
+ * files nothing and says why.
+ */
+async function cardFromPost(db, cfg, text) {
+  const poster = posterOf(text);
+  if (!poster.name) throw new Error('Could not read the author\'s name at the top of the post.');
+  const business = loadBusiness(cfg);
+  const targets = (business.targets ?? []).map((t) => `- ${t.name}${t.description ? `: ${String(t.description).replace(/\s+/g, ' ').slice(0, 300)}` : ''}`).join('\n');
+  const model = cfg.models.cheap ?? cfg.models.default;
+  const runId = startRun(db, 'feed-poster', { model });
+  const res = await complete(db, runId, {
+    model, maxTokens: 3000, schema: POSTER_SCHEMA, system: promptBody(POSTER_PROMPT),
+    messages: [{ role: 'user', content: [
+      operatorBrief(cfg, business), '', '## The kinds of people he is looking for', targets || '(none listed)', '',
+      '## The post, as copied from his feed', text.slice(0, 8000)].join('\n') }],
+  });
+  finishRun(db, runId, { cost_usd: res.cost_usd ?? 0, n_in: 1, n_out: res.data?.worth_card ? 1 : 0 });
+  const d = res.data ?? {};
+  if (!d.worth_card) return { person: null, why: d.why ?? '', name: d.name || poster.name };
+  const orgName = String(d.org_name || '').trim() || `${d.name || poster.name} (independent)`;
+  const known = db.prepare('SELECT id FROM orgs WHERE lower(name) = lower(?)').get(orgName);
+  const orgId = known?.id ?? slugify(orgName);
+  const today = localDate();
+  if (!known) {
+    db.prepare(`INSERT INTO orgs (id, name, first_seen, source, kind, seeded) VALUES (?, ?, ?, 'operator (feed post)', ?, 0)
+        ON CONFLICT(id) DO NOTHING`).run(orgId, orgName, today, d.kind === 'individual' ? 'individual' : d.kind);
+  }
+  const personId = slugify(d.name || poster.name);
+  db.prepare(`INSERT INTO people (id, org_id, name, title, degree, notes) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO NOTHING`).run(personId, orgId, d.name || poster.name, d.title || poster.headline || null,
+    poster.degree, `From the operator's feed ${today}: ${d.why}`);
+  db.prepare(`INSERT INTO paste_asks (person_id, asked_at, note) VALUES (?, ?, ?)
+      ON CONFLICT(person_id) DO UPDATE SET asked_at = excluded.asked_at, note = excluded.note`)
+    .run(personId, new Date().toISOString(), `from your feed: ${d.why}`.slice(0, 300));
+  return { person: db.prepare('SELECT * FROM people WHERE id = ?').get(personId), why: d.why, name: d.name, org: orgName, added: !known };
+}
+
 /**
  * ONE POST FROM HIS FEED (2026-12-03, his call). The profile paste found one
  * thread worth answering in 55 since 11-24: most prospects' own Activity is
@@ -404,11 +474,14 @@ async function postOne(db, args) {
         FROM people p`).all();
     const hits = matchPoster(text, people);
     if (!hits.length) {
-      // NAME THE POSTER (2026-12-16): the refusal said only that no card matched,
-      // and the poster was a 2nd-degree connection who had never been a prospect.
-      const who = text.split('\n').map((l) => l.trim()).find((l) => l && !/^view\b/i.test(l) && !/^feed post/i.test(l)) ?? '';
-      throw new Error(`No card has the name this post opens with${who ? ` ("${who.slice(0, 60)}")` : ''}: `
-        + 'they are not in the book. Paste their profile first, or give --person.');
+      const made = await cardFromPost(db, await loadConfig(), text);
+      if (!made.person) {
+        console.log(`${made.name}: not worth a card, so no comment check -- ${made.why}`);
+        return;
+      }
+      console.log(`${made.person.name}: worth a card (${made.org}${made.added ? ', new firm' : ''}) -- ${made.why}`);
+      console.log('  added to To paste: open their profile and paste it on the card.');
+      hits.push(made.person);
     }
     if (hits.length > 1) throw new Error(`More than one card has this name: ${hits.map((p) => p.id).join(', ')}. Give --person.`);
     person = hits[0];

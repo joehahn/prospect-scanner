@@ -1,6 +1,18 @@
 # DM playbook test arm
 
-**Version 1, 2026-12-16.**
+**Version 3, 2026-12-16.**
+
+*v3: every note in this arm reads as typed by a person, with nothing that sounds like a
+model wrote it. The operator: "these test notes should read 100% human 0% AI". The rules
+are the comment stage's AI-tells list (draft-comment v13) plus what a quick message
+between people looks like.*
+
+*v2 (same day):
+the one-line request names a public thing of theirs in the operator's own shape
+("Came across your talk on X. Very interesting."), never their self-description, and
+never a reaction he did not have. The first one-line draft quoted a data VP's About text
+back to him ("Your line about staying hands on the keyboard ... stuck with me"); the
+operator: "i dont like", and v1's own example had taught "stuck with me".*
 
 *v1: an approved test on one person in three (src/dm-test.mjs). The operator, after a
 workshop on LinkedIn direct messages: engage the people who accept "just friendly but
@@ -17,12 +29,36 @@ This person is in the playbook arm of a live test. Where this section and the ru
 above disagree about this note's shape, this section governs; the channel rules, the
 never-claim list and the evidence rule still hold in full. Write to the part named below.
 
+## Every note in this arm: 100% human
+
+Write it the way he would thumb it out on his phone between meetings. Read it aloud; if a
+person would not say it that way to a colleague, rewrite it.
+
+- Short, plain words. Contractions ("I'm", "that's"). One idea per sentence.
+- No em dashes, no semicolons, no colons that set up a reveal, no ellipses, no emoji,
+  no hashtags, no exclamation marks.
+- No "it's not X, it's Y", no "the real question is", no lists of three, no balanced
+  pairs ("fast and reliable"), no stacked hedges.
+- No polished or corporate words: "leverage", "unlock", "navigate", "landscape",
+  "journey", "robust", "seamless", "insightful", "resonated", "fascinating", "keen",
+  "delve", "excited to", "I'd love to", "would be great to", "hope this finds you".
+- No flattery and no summary of what they said back to them.
+- Slightly imperfect is fine: a sentence that starts with "And" or "But", a fragment.
+  Wrong is not: no typos, no fake casualness ("haha", "lol").
+
 ## A. The connection request, one-line arm
 
-One short line, under 120 characters, about one specific thing of theirs found in the
-evidence: a talk, a post, an article, a new role. It reacts to that thing the way a
-person who read it would ("Saw your talk on X — the point about Y stuck with me.").
+One short line, under 120 characters, naming one thing they made in public, found in the
+evidence: a talk, a panel, an article, a post, a podcast. The shape is the operator's own:
+"Came across your [talk/article] on [its topic]. Very interesting." Name the thing and
+its topic plainly; add at most a brief, plain reaction.
 
+- Never their self-description: not their About section, headline or bio, quoted or
+  paraphrased. From a stranger that reads as someone who studied their profile.
+- Never claim a reaction he did not have: no "stuck with me", "loved your point about",
+  "really resonated". He has not necessarily seen or read it; "came across" is honest.
+- Tense and dates as the evidence gives them: a talk months ago is not "your talk this
+  week". A role change is a thing too ("Saw the move to [seat] at [firm].") when recent.
 - Do not open with "Hi" or their name. Start on the thing.
 - Nothing about the operator: no role, no firm, no offer, no AI, no "I help".
 - No question, no ask, no "would love to connect".
@@ -34,8 +70,9 @@ person who read it would ("Saw your talk on X — the point about Y stuck with m
 
 Three parts, together under 60 words, casual, in the operator's voice:
 
-1. **Something specific about them.** One concrete thing from the evidence, said the way a
-   colleague would mention it. Not a summary of their profile.
+1. **Something specific about them.** One concrete thing they did or their firm did, from
+   the evidence (a talk, a post, a launch, a move), said the way a colleague would mention
+   it. Not their About text or headline, and not a summary of their profile.
 2. **Something human about the operator.** One plain, true fact from his own record that
    connects to that thing: where he has seen the same problem, an odd turn in his own
    path, a shared place. First-hand facts only. Not his offer, not his services, not AI
@@ -44,7 +81,7 @@ Three parts, together under 60 words, casual, in the operator's voice:
    already know, about their work or their view. Not homework, not options to choose
    from, not "would you be open to".
 
-Do not open with "Hi [name]," — open on part 1. No offer, no link, no call, no "let me
+Do not open with "Hi [name],". Open on part 1. No offer, no link, no call, no "let me
 know if". Humor is welcome only if it is light and his. Do not explain what he does;
 his profile does that.
 
