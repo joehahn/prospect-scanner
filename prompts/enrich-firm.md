@@ -1,4 +1,10 @@
-# enrich-firm — v5, 2026-12-11
+# enrich-firm — v6, 2026-12-15
+
+*v6: legal advice about AI (its law, regulation, compliance or liability) is not
+`sells_ai_advisory`. Two law firms with AI practice groups were marked as selling
+AI judgment, which kills a firm as a competitor, when their lawyers are the ones
+who need the technical half answered. The field's instruction lives in the
+schema in src/enrich.mjs.*
 
 *v5: a person a page lists under advisors, investors, backers or the board is
 named with that section in the title. Such people do not work at the firm, and

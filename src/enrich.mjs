@@ -112,7 +112,9 @@ const SCHEMA = {
       description: 'They SELL judgment about AI to clients — advisory, strategy, readiness ' +
         'assessments, vendor or proposal evaluation, AI playbooks. TRUE only if their own ' +
         'pages advertise it as a service they offer. FALSE if the pages merely mention AI, ' +
-        'or say they do not do this.' },
+        'or say they do not do this. FALSE for LEGAL advice about AI (its law, regulation, ' +
+        'compliance or liability): that is a law practice, and its lawyers need the ' +
+        'technical judgment rather than sell it (enrich-firm v6).' },
     evidence: {
       type: 'array',
       description: 'Every material claim, each with a verbatim snippet and the page URL.',

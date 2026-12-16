@@ -41,7 +41,7 @@ import { personIdAt, isPlaceholderName } from './people-match.mjs';
 import { orgIdFor } from './org-match.mjs';
 import { loadConfig, triggerWeight } from './config.mjs';
 import { loadTargeting } from './targeting.mjs';
-import { loadBusiness } from './business.mjs';
+import { liveOffers, loadBusiness, readBusinessFile } from './business.mjs';
 import { complete } from './models.mjs';
 import { searchFunnel } from './measures.mjs';
 import { searchNews, creditsUsed } from './sources/tavily.mjs';
@@ -512,7 +512,19 @@ function saveFinds(db, cfg, finds, findOrg) {
         : `${h.organisation}: ${h.event}${h.person ? ` (${h.person})` : ''}${date ? ` (${date})` : ''}`,
         h.url, stamp);
     savePeople(db, orgId, h, date, stamp);
-    const trig = (cfg.triggers ?? []).find((t) => t.id === String(h.event).replace(/\s+/g, '_'));
+    const eventId = String(h.event).replace(/\s+/g, '_');
+    // AN EVENT AN OFFER IS ARGUED FOR IS A SIGNAL TOO (2026-12-15). Events written
+    // only in business.yml have no trigger in signals.yml, so their finds were
+    // stored as evidence and never as a dated signal, and an offer variant naming
+    // such an event (the lawyers' hourly variant) could never be live. Only those
+    // events, so the ranking of every other business-only event is unchanged.
+    const argued = !(cfg.triggers ?? []).some((t) => t.id === eventId)
+      && liveOffers(readBusinessFile() ?? {}).some((o) => (o.variants ?? [])
+        .some((v) => (v.events ?? []).some((e) => String(e).replace(/\s+/g, '_') === eventId)));
+    const bizEvent = argued
+      ? (readBusinessFile()?.events ?? []).find((e) => String(e.name).replace(/\s+/g, '_') === eventId) : null;
+    const trig = (cfg.triggers ?? []).find((t) => t.id === eventId)
+      ?? (bizEvent ? { id: eventId, decay_days: bizEvent.counts_for_days ?? 180 } : null);
     if (trig && date) {
       const decay = new Date(Date.parse(date) + (trig.decay_days ?? 365) * 86_400_000).toISOString().slice(0, 10);
       db.prepare(`INSERT OR IGNORE INTO signals (org_id, trigger_id, detected_at, decays_at, weight, evidence_id)

@@ -717,6 +717,7 @@ async function main() {
         const c = buyerForOrg(cfg, { kind: org.kind, referralValue: person.referral_value,
           warm: Boolean(String(person.prior_relationship ?? '').trim()),
           staffed, hasVendorTrigger, org: { ...org, admitted_under: admittedUnder(db, org.id) },
+          liveEvents: [...liveTriggers],
           capabilityAuthority: person.capability_authority });
         // THE READ'S CHOICE STANDS OVER THE FIRM-KIND ROUTER (2026-09-27). The
         // read, which hears the operator's own call, chose an offer; the router

@@ -192,6 +192,19 @@ export function describeForJudge(b) {
  * the main test: firms of this shape are often registered in the US with
  * their engineers abroad, so a headquarters address alone misses them.
  */
+/**
+ * The old offer ids (an offer's `replaces`) of every live offer with a variant
+ * naming one of `liveEvents` (signal trigger ids, snake_case). The router uses it
+ * where a firm's kind alone would pick the wrong offer: an advisory firm with a
+ * live event that the operator argued an offer for gets that offer.
+ */
+export function offersArguedFor(business, liveEvents) {
+  const live = new Set(liveEvents ?? []);
+  return liveOffers(business ?? {}).filter((o) => (o.variants ?? [])
+    .some((v) => (v.events ?? []).some((e) => live.has(String(e).replace(/\s+/g, '_')))))
+    .flatMap((o) => o.replaces ?? []);
+}
+
 export function teamsWithAiSellers(business, org) {
   return (business?.targets ?? []).some((t) => !isRetired(t) && t.teams_with_ai_sellers
     && (t.where?.kinds ?? []).includes(org?.kind)

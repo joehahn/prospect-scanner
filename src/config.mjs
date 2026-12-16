@@ -17,7 +17,7 @@ import { knownModels } from './models.mjs';
 // The rank-first rule is imported rather than reimplemented so the two matchers
 // cannot drift on it.
 import { seatMatchesWithRankFirst } from './targeting.mjs';
-import { overlayBusiness, readBusinessFile, teamsWithAiSellers } from './business.mjs';
+import { offersArguedFor, overlayBusiness, readBusinessFile, teamsWithAiSellers } from './business.mjs';
 import { localDate } from './dates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1225,7 +1225,8 @@ export function firmIsStaffed(db, orgId, capabilityTitles = [], today = null) {
 }
 
 export function buyerForOrg(cfg, { kind, hasVendorTrigger = false, referralValue = null,
-                                   staffed = false, org = {}, capabilityAuthority = null, warm = null }) {
+                                   staffed = false, org = {}, capabilityAuthority = null, warm = null,
+                                   liveEvents = [] }) {
   const live = (cfg.buyers ?? []).filter((p) => !OFF_MENU.has(p.status ?? 'live'));
   const has = (id) => live.some((p) => p.id === id);
 
@@ -1440,6 +1441,17 @@ export function buyerForOrg(cfg, { kind, hasVendorTrigger = false, referralValue
       if (hasVendorTrigger && has('senior_capacity')) {
         return { id: 'senior_capacity',
           why: 'advisory firm mid-rollout of a platform it bought — sell hands to land it' };
+      }
+      // A LIVE EVENT THE OPERATOR ARGUED THE HOURLY OFFER FOR (2026-12-15, the
+      // operator: "yes", to lawyers advising on customers' AI agents). A law
+      // firm is an advisor, and the fallback below sells it a build; a lawyer
+      // who has just published on agent liability needs technical answers by
+      // the hour. Where a live event is named by a variant of the hourly offer,
+      // that offer is the one argued for.
+      if (has('senior_capacity')
+          && offersArguedFor(readBusinessFile(), liveEvents).includes('senior_capacity')) {
+        return { id: 'senior_capacity',
+          why: 'advisory firm with a live event the hourly offer is argued for — senior technical answers by the hour' };
       }
       return has('buyers_side')
         ? { id: 'buyers_side', why: 'advisory firm whose clients buy AI, with no AI depth of its own — sold as specialist judgment behind their practice' }

@@ -1141,8 +1141,11 @@ function main() {
       // part it happened to know about.
       const staffed = firmIsStaffed(db, org.id, CAPABILITY_TITLES, today);
 
+      const liveEvents = db.prepare(
+        `SELECT DISTINCT trigger_id FROM signals WHERE org_id = ? AND retracted_at IS NULL
+           AND (decays_at IS NULL OR decays_at > date('now', 'localtime'))`).all(org.id).map((r) => r.trigger_id);
       const choice = buyerForOrg(cfg, { kind: org.kind, hasVendorTrigger, staffed,
-        org: { ...org, admitted_under: admittedUnder(db, org.id) } });
+        org: { ...org, admitted_under: admittedUnder(db, org.id) }, liveEvents });
       const chosen = choice?.id ? resolveBuyer(cfg, choice.id) : null;
       // Within the chosen pitch, the service the EVIDENCE fits -- not the
       // cheapest one. See packageForBuyer in config.mjs for why that mattered.
