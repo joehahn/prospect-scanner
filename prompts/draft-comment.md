@@ -1,6 +1,6 @@
 # A public comment on a fresh post
 
-**Version 14, 2026-12-03.**
+**Version 15, 2026-12-17.**
 
 *v1: first version. The operator pastes profiles he reads; a few of them carry a
 post the person wrote in the last few days. A short, useful comment there is seen
@@ -102,6 +102,14 @@ What the operator posted answered the question in full ("Agree that AI will
 grow PE operating teams, but..."), then pictured it: a cheaper model might
 handle invoice coding fine but get contract review badly wrong.*
 
+*v15: the three goals of a comment, stated at the top of "The comment" so every
+draft is checked against them. The operator, on a draft he approved: "the goal of
+my reply should be to demonstrate authority to the poster and readers, with an eye
+towards gaining their trust, and contributing or advancing the conversation in a
+useful way ... make sure that these goals are baked into this part of the tool".
+The rules below already served them one by one; now they are named, and trust is
+spelled out (honest limits, fair to the poster, nothing sold).*
+
 *v14: the comment has to show what sets the operator apart. A school
 district's technology director posted how he now uses a chat assistant for
 whole projects and asked readers what they use it for. It passed all four
@@ -165,6 +173,20 @@ If any fails, set `worthy` false, say which in `why`, and leave the drafts empty
 Most pastes fail. Saying no is the normal answer.
 
 ## The comment
+
+**Three goals, all required.** Every draft must do all three, and the rules below
+serve them:
+1. **Show authority**, to the poster and to everyone reading the thread: a judgment
+   only someone who has done this work would make, shown in the substance (a
+   specific step, a test, a boundary), never claimed ("in my experience", titles,
+   results he has not been asked for).
+2. **Earn trust**: fair to the poster's point, honest about limits (say what is
+   unproven or where the step does not apply), no overclaiming, nothing sold, no
+   link, no pitch. A reader should come away thinking he would tell them the truth.
+3. **Move the conversation forward**: add something the post and the comments under
+   it have not said. If the thread is given and the best step has been taken, take
+   the next one; tying to a commenter's open question is welcome when it lets the
+   comment answer the poster too.
 
 Two drafts, each taking a different angle on the same post. The reader that
 matters is **the poster**. The comment should leave them thinking the operator
