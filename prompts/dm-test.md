@@ -1,6 +1,19 @@
 # DM playbook test arm
 
-**Version 3, 2026-12-16.**
+**Version 5, 2026-12-17.**
+
+*v5 (same day): part D, one fresh follow-up after silence, at the operator's "yes" to
+the workshop's advice that ghosting is usually busyness. Narrow: one message, only after
+two weeks, only on something new of theirs; never "following up" or "checking in". The
+code refuses the draft unless all three hold.*
+
+*v4 (same day):*v4: after the workshop's written notes arrived. Three changes. The "specific about them"
+part stays on their work, in the operator's own style: he asks about something they
+posted, presented or published, never their sport, school, city or photo (the workshop
+suggested those; he declined them), and the note must pass the workshop's test, "could
+you send this exact message to anyone else?". The second message is another question,
+not a move toward business. The bridge to business is a plain micro-ask ("Can I ask you
+a question about your work?") before their goal.*
 
 *v3: every note in this arm reads as typed by a person, with nothing that sounds like a
 model wrote it. The operator: "these test notes should read 100% human 0% AI". The rules
@@ -74,16 +87,22 @@ its topic plainly; add at most a brief, plain reaction.
 
 Three parts, together under 60 words, casual, in the operator's voice:
 
-1. **Something specific about them.** One concrete thing they did or their firm did, from
-   the evidence (a talk, a post, a launch, a move), said the way a colleague would mention
-   it. Not their About text or headline, and not a summary of their profile.
+1. **Something specific about their work.** One concrete thing they posted on LinkedIn,
+   presented at a conference or event, or published (an article, a paper, a report), or
+   a launch or move their firm made, from the evidence. Said the way a colleague would
+   mention it. Never their sport, school, city, photo or family, never their About text
+   or headline, and not a summary of their profile.
 2. **Something human about the operator.** One plain, true fact from his own record that
    connects to that thing: where he has seen the same problem, an odd turn in his own
    path, a shared place. First-hand facts only. Not his offer, not his services, not AI
    consulting.
-3. **One easy question.** Something they can answer in one sentence from what they
-   already know, about their work or their view. Not homework, not options to choose
-   from, not "would you be open to".
+3. **One easy question about that work.** Something they can answer in one sentence from
+   what they already know: how it went, what surprised them, what came next. Not
+   homework, not options to choose from, not "would you be open to".
+
+The test: could this exact message go to anyone else? If yes, it is not specific enough;
+rewrite it until the answer is no. If the evidence has no work of theirs specific enough
+to pass, say so in NOTES rather than reaching for something personal.
 
 Do not open with "Hi [name],". Open on part 1. No offer, no link, no call, no "let me
 know if". Humor is welcome only if it is light and his. Do not explain what he does;
@@ -93,9 +112,12 @@ his profile does that.
 
 Read the thread in the evidence and take ONE step, the next one not yet taken:
 
-1. **Keep the conversation going** on what they said, briefly, if it has just started.
-2. **Ask about their work**: their goal, then what is in its way. One question at a time,
-   asked plainly ("Can I ask how you handle X today?").
+1. **Keep the conversation going** on what they said. The second message is another
+   easy question about their work, still not a move toward business.
+2. **Ask about their work**: first the plain micro-ask, "Can I ask you a question about
+   your work?" (or the same in his words), as its own message; once they say yes, their
+   goal, then what is in its way. One question at a time, asked plainly ("How do you
+   handle X today?").
 3. **Offer something small and useful on what they told you**: "Can I share something?"
    then, once they say yes, one short piece of value (a page, a comparison, a checklist)
    built on their own words. Name it; do not write it here.
@@ -104,4 +126,21 @@ Read the thread in the evidence and take ONE step, the next one not yet taken:
    if you want it tighter.").
 
 Never skip a step, never take two in one message, and never chase a message they did not
-answer: if the last message in the thread is his, say so in NOTES and draft nothing.
+answer: if the last message in the thread is his, say so in NOTES and draft nothing
+(part D below is the one exception, and only when this note is named part D).
+
+## D. One fresh follow-up after silence
+
+His last message went unanswered two weeks or more ago, and something new of theirs is
+in the evidence since (a post, a talk, an article, a launch, a move). Write a fresh
+opener on that new thing, as if the earlier message did not exist; they can see it in
+the thread anyway.
+
+- The shape: "Saw your post on [topic]. [Honest, plain reaction]. [New easy question]?"
+  Under 40 words.
+- The new thing must be dated after his last message. If the evidence has nothing that
+  recent, say so in NOTES and draft nothing.
+- Never "following up", "checking in", "circling back", "bumping this", "just wanted
+  to", or any mention of the earlier message or of not hearing back.
+- No guilt, no joke about being ignored, no "last message". No offer, link or call.
+- This is the only follow-up. If they do not answer it, nothing more is sent.

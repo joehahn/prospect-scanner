@@ -164,3 +164,46 @@ export function results(db, { now = Date.now() } = {}) {
   }
   return { arms: out, matureDays: MATURE_DAYS, started: STARTED };
 }
+
+// ONE FRESH FOLLOW-UP AFTER SILENCE, IN THE PLAYBOOK ARMS ONLY (2026-12-17, the
+// operator: "yes"). The workshop's notes: ghosting is usually busyness, so one
+// or two more messages, each a fresh opener on something new of theirs ("Saw
+// your post on X. Honest reaction. New question?"), never "just checking in".
+// The narrow version he approved: one, not two; at least MATURE_DAYS after an
+// unanswered message; only when there is something new of theirs to react to
+// (evidence stored after that message). Everywhere else the rule stands:
+// silence means not interested.
+export const FOLLOWUP_GAP_DAYS = MATURE_DAYS;
+
+/**
+ * Where a person stands for the one follow-up: 'none' (their turn is not
+ * pending: no message of his, or they answered the last one), 'too_soon',
+ * 'due', or 'used' (two or more of his messages since their last reply).
+ * `fresh` counts evidence about them stored after his last message.
+ */
+export function quietFollowup(db, personId, now = Date.now()) {
+  const sends = db.prepare(`SELECT id, channel, sent_at FROM outreach WHERE person_id = ? AND sent_at IS NOT NULL
+      ORDER BY sent_at, id`).all(personId);
+  const lastReply = db.prepare(`SELECT MAX(r.responded_at) t FROM responses r JOIN outreach o ON o.id = r.outreach_id
+      WHERE o.person_id = ? AND r.sentiment NOT IN ('accepted', 'bounced')`).get(personId)?.t ?? '';
+  const last = sends.at(-1);
+  if (!last || last.channel !== 'linkedin_message') return { state: 'none' };
+  const unanswered = sends.filter((s) => s.channel === 'linkedin_message' && String(s.sent_at) > String(lastReply));
+  if (!unanswered.length) return { state: 'none' };
+  const lastSent = String(last.sent_at);
+  const fresh = db.prepare(`SELECT COUNT(*) n FROM evidence WHERE person_id = ? AND retrieved_at > ?`)
+    .get(personId, lastSent.length <= 10 ? `${lastSent}T23:59:59` : lastSent).n;
+  if (unanswered.length >= 2) return { state: 'used', lastSent, fresh };
+  const dueOn = new Date(Date.parse(lastSent.slice(0, 10)) + FOLLOWUP_GAP_DAYS * 864e5).toISOString().slice(0, 10);
+  return { state: now >= Date.parse(dueOn) ? 'due' : 'too_soon', lastSent, dueOn, fresh };
+}
+
+/** Playbook-arm people whose one follow-up is due, oldest message first. */
+export function followupsDue(db, now = Date.now()) {
+  ensureTable(db);
+  return db.prepare(`SELECT person_id, arm FROM dm_test`).all()
+    .filter((r) => PLAYBOOK.has(r.arm))
+    .map((r) => ({ ...r, ...quietFollowup(db, r.person_id, now) }))
+    .filter((r) => r.state === 'due')
+    .sort((a, b) => String(a.lastSent).localeCompare(String(b.lastSent)));
+}

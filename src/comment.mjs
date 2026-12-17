@@ -159,7 +159,7 @@ function voiceExamples(db) {
     file ? `Comments the operator likes:\n${file}` : ''].filter(Boolean).join('\n\n');
 }
 
-function operatorBrief(cfg, business) {
+export function operatorBrief(cfg, business) {
   const you = business.you ?? {};
   const list = (xs) => (xs ?? []).map((x) => `- ${typeof x === 'string' ? x : x.claim}`).join('\n');
   return [
@@ -361,7 +361,7 @@ function record(db, args) {
   }
 }
 
-const fold = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export const fold = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 /**
  * WHOSE POST IS IT (2026-12-03). A post copied from the feed opens with the
@@ -384,7 +384,7 @@ export function matchPoster(text, people) {
 }
 
 const POSTER_PROMPT = 'prompts/feed-poster.md';
-const POSTER_SCHEMA = {
+export const POSTER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['worth_card', 'why', 'name', 'title', 'org_name', 'kind'],
@@ -435,22 +435,31 @@ async function cardFromPost(db, cfg, text) {
   finishRun(db, runId, { cost_usd: res.cost_usd ?? 0, n_in: 1, n_out: res.data?.worth_card ? 1 : 0 });
   const d = res.data ?? {};
   if (!d.worth_card) return { person: null, why: d.why ?? '', name: d.name || poster.name };
-  const orgName = String(d.org_name || '').trim() || `${d.name || poster.name} (independent)`;
+  return { ...fileCard(db, { ...d, name: d.name || poster.name, title: d.title || poster.headline },
+    { degree: poster.degree, source: 'operator (feed post)', where: "the operator's feed", ask: 'from your feed' }), why: d.why };
+}
+
+/**
+ * FILE A CARD FROM A JUDGED NAME AND HEADLINE: the firm (if new), the person,
+ * and a request for their profile on To paste. Shared by the feed-post check
+ * and the paste of people who engaged with his posts (src/engagers.mjs).
+ */
+export function fileCard(db, d, { degree = null, source, where, ask }) {
+  const orgName = String(d.org_name || '').trim() || `${d.name} (independent)`;
   const known = db.prepare('SELECT id FROM orgs WHERE lower(name) = lower(?)').get(orgName);
   const orgId = known?.id ?? slugify(orgName);
   const today = localDate();
   if (!known) {
-    db.prepare(`INSERT INTO orgs (id, name, first_seen, source, kind, seeded) VALUES (?, ?, ?, 'operator (feed post)', ?, 0)
-        ON CONFLICT(id) DO NOTHING`).run(orgId, orgName, today, d.kind === 'individual' ? 'individual' : d.kind);
+    db.prepare(`INSERT INTO orgs (id, name, first_seen, source, kind, seeded) VALUES (?, ?, ?, ?, ?, 0)
+        ON CONFLICT(id) DO NOTHING`).run(orgId, orgName, today, source, d.kind === 'individual' ? 'individual' : d.kind);
   }
-  const personId = slugify(d.name || poster.name);
+  const personId = slugify(d.name);
   db.prepare(`INSERT INTO people (id, org_id, name, title, degree, notes) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO NOTHING`).run(personId, orgId, d.name || poster.name, d.title || poster.headline || null,
-    poster.degree, `From the operator's feed ${today}: ${d.why}`);
+      ON CONFLICT(id) DO NOTHING`).run(personId, orgId, d.name, d.title || null, degree, `From ${where} ${today}: ${d.why}`);
   db.prepare(`INSERT INTO paste_asks (person_id, asked_at, note) VALUES (?, ?, ?)
       ON CONFLICT(person_id) DO UPDATE SET asked_at = excluded.asked_at, note = excluded.note`)
-    .run(personId, new Date().toISOString(), `from your feed: ${d.why}`.slice(0, 300));
-  return { person: db.prepare('SELECT * FROM people WHERE id = ?').get(personId), why: d.why, name: d.name, org: orgName, added: !known };
+    .run(personId, new Date().toISOString(), `${ask}: ${d.why}`.slice(0, 300));
+  return { person: db.prepare('SELECT * FROM people WHERE id = ?').get(personId), name: d.name, org: orgName, added: !known };
 }
 
 /**

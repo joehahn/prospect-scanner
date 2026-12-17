@@ -44,7 +44,7 @@ import { heading, bold, dim } from './report.mjs';
 import { retense, upcomingTalks } from './events.mjs';
 import { voiceFor, chooseArm, splitVoice, isFollowup, PICKED_PROMPT, EDITS_PROMPT, RECENT_PROMPT } from './voice-examples.mjs';
 import { localDate } from './dates.mjs';
-import { armOf as dmArmOf, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
+import { armOf as dmArmOf, PLAYBOOK as DM_PLAYBOOK, quietFollowup } from './dm-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // A REPLAY MAY DRAFT UNDER AN EARLIER VERSION of these instructions, to measure
@@ -966,9 +966,30 @@ async function main() {
   // there is nothing to draft; its one-line arm, its first message after an
   // accept and its later messages each take a part of the playbook.
   const dmArm = dmArmOf(db, personId);
-  const dmPart = !DM_PLAYBOOK.has(dmArm) ? null
+  let dmPart = !DM_PLAYBOOK.has(dmArm) ? null
     : channel === 'linkedin_connect_note' ? (dmArm === 'one_line' ? 'A' : dmArm === 'silent' ? 'silent' : null)
     : channel === 'linkedin_message' ? (followup ? 'B' : 'C') : null;
+  // ONE FRESH FOLLOW-UP AFTER SILENCE (2026-12-17, src/dm-test.mjs): only in the
+  // playbook arms, only once, only after two weeks, only on something new.
+  if (dmPart === 'C' && !revise) {
+    const q = quietFollowup(db, personId);
+    if (q.state === 'used') {
+      throw new Error(`${person.name} has not answered two messages. The test allows one follow-up after silence, `
+        + 'and it has been sent. Leave it.');
+    }
+    if (q.state === 'too_soon') {
+      throw new Error(`${person.name} has not answered your message of ${q.lastSent.slice(0, 10)}. `
+        + `The one follow-up waits until ${q.dueOn}.`);
+    }
+    if (q.state === 'due') {
+      if (!q.fresh) {
+        throw new Error(`${person.name} has not answered your message of ${q.lastSent.slice(0, 10)}, and nothing new of `
+          + 'theirs is on file since. The one follow-up reacts to something new: paste their profile (with its '
+          + 'Activity) or a post of theirs from your feed first, then press Draft again.');
+      }
+      dmPart = 'D';
+    }
+  }
   if (dmPart === 'silent' && !revise) {
     throw new Error(`${person.name} is in the DM test's silent arm: send the connection request with no note `
       + 'and press "Sent as silent CR" on the card. Nothing to draft until they accept.');

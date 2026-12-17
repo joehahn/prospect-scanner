@@ -23,6 +23,7 @@
     "glean": "node --env-file-if-exists=.env src/glean.mjs",
     "read": "node --env-file-if-exists=.env src/read.mjs",
     "comment": "node --env-file-if-exists=.env src/comment.mjs",
+    "engagers": "node --env-file-if-exists=.env src/engagers.mjs",
     "size": "node --env-file-if-exists=.env src/size.mjs",
     "inbox": "node --env-file-if-exists=.env src/inbox.mjs",
     "moves": "node --env-file-if-exists=.env src/moves.mjs",

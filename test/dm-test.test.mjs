@@ -58,3 +58,29 @@ test('a three-arm table from before is widened in place', async () => {
   assert.equal(armOf(db, 'a'), 'silent');
   db.prepare(`INSERT INTO dm_test VALUES ('b', 'post_playbook', '2026-12-16')`).run();
 });
+
+test('one fresh follow-up: due after two weeks of silence, needs something new, then used', async () => {
+  const { quietFollowup, followupsDue } = await import('../src/dm-test.mjs');
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE people (id TEXT PRIMARY KEY);
+    CREATE TABLE outreach (id INTEGER PRIMARY KEY, person_id TEXT, channel TEXT, sent_at TEXT, message_text TEXT);
+    CREATE TABLE responses (id INTEGER PRIMARY KEY, outreach_id INTEGER, sentiment TEXT, responded_at TEXT);
+    CREATE TABLE evidence (id INTEGER PRIMARY KEY, person_id TEXT, retrieved_at TEXT)`);
+  db.prepare("INSERT INTO people VALUES ('a')").run();
+  const ins = db.prepare('INSERT INTO outreach (id, person_id, channel, sent_at) VALUES (?, ?, ?, ?)');
+  ins.run(1, 'a', 'linkedin_connect_note', '2026-11-01');
+  db.prepare("INSERT INTO responses (outreach_id, sentiment, responded_at) VALUES (1, 'accepted', '2026-11-03')").run();
+  ins.run(2, 'a', 'linkedin_message', '2026-12-01');
+  const day = (d) => Date.parse(`${d}T12:00:00Z`);
+  assert.equal(quietFollowup(db, 'a', day('2026-12-10')).state, 'too_soon');
+  const due = quietFollowup(db, 'a', day('2026-12-20'));
+  assert.deepEqual([due.state, due.fresh], ['due', 0], 'due, but nothing new to react to');
+  db.prepare("INSERT INTO evidence (person_id, retrieved_at) VALUES ('a', '2026-12-18T10:00:00Z')").run();
+  assert.equal(quietFollowup(db, 'a', day('2026-12-20')).fresh, 1);
+  db.exec("CREATE TABLE IF NOT EXISTS dm_test (person_id TEXT PRIMARY KEY, arm TEXT, assigned_at TEXT); INSERT INTO dm_test VALUES ('a', 'post_playbook', '2026-12-16')");
+  assert.equal(followupsDue(db, day('2026-12-20')).length, 1);
+  ins.run(3, 'a', 'linkedin_message', '2026-12-21');
+  assert.equal(quietFollowup(db, 'a', day('2027-01-30')).state, 'used', 'one follow-up only');
+  db.prepare("INSERT INTO responses (outreach_id, sentiment, responded_at) VALUES (3, 'positive', '2026-12-22')").run();
+  assert.equal(quietFollowup(db, 'a', day('2027-01-30')).state, 'none', 'a reply resets it: their turn is not pending');
+});

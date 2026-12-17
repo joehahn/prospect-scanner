@@ -12,7 +12,7 @@
 // Usage:  npm run dash            writes data/dashboard.html
 //         npm run dash -- --open  and opens it
 
-import { assign as dmAssign, assignPost as dmAssignPost, armOf as dmArmOf, results as dmResults, SILENT_MARK, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
+import { assign as dmAssign, assignPost as dmAssignPost, armOf as dmArmOf, results as dmResults, SILENT_MARK, PLAYBOOK as DM_PLAYBOOK, followupsDue } from './dm-test.mjs';
 import { writeFileSync as writeNow, renameSync, mkdirSync, readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 
 // WHOLE PAGES ONLY (2026-12-01, the operator: "i loaded next 5 to paste but
@@ -1728,6 +1728,38 @@ ${items}
 </tbody></table></section>`;
 }
 
+// ONE FRESH FOLLOW-UP, DM TEST ONLY (2026-12-17, src/dm-test.mjs). People in
+// the playbook arms whose one message went unanswered two weeks or more ago.
+// Draft is refused until something new of theirs is on file, since the
+// follow-up reacts to that and never to the silence. Usually empty.
+function followupPanel(db) {
+  const rows = followupsDue(db);
+  if (!rows.length) return '';
+  const who = db.prepare(`SELECT p.name, p.title, p.profile_url, g.name AS org_name FROM people p JOIN orgs g ON g.id = p.org_id WHERE p.id = ?`);
+  const items = rows.map((r) => {
+    const p = who.get(r.person_id) ?? {};
+    const ready = r.fresh
+      ? `<form method="post" action="${SERVER}/note" class="inline">
+         <input type="hidden" name="person" value="${esc(r.person_id)}">
+         <input type="hidden" name="channel" value="linkedin_message">
+         <input type="hidden" name="back" value="">
+         <button type="submit" name="do" value="draft">Draft the follow-up</button></form>`
+      : '<span class="dim">nothing new of theirs since your message: paste their profile (with Activity) or a post of theirs first</span>';
+    return `<tr><td>${esc(String(r.lastSent).slice(0, 10))}</td>
+      <td><b>${esc(p.name ?? r.person_id)}</b><br><span class="dim">${esc(p.title ?? '')}</span></td>
+      <td>${esc(p.org_name ?? '')}<br>${searchLink(p.name ?? '', p.org_name ?? '', p.profile_url, p.title)}</td>
+      <td>${ready}</td></tr>`;
+  }).join('\n');
+  return `<section class="panel" id="dm-followup"><h2>DM test: one fresh follow-up</h2>
+<p class="lead">${rows.length} in the playbook arms did not answer your message in two weeks. Each may get <b>one</b> more,
+a fresh opener on something new of theirs ("Saw your post on X. Honest reaction. New question?"), never
+"following up" or "checking in". If that goes unanswered too, nothing more. Everyone outside the test: silence
+still means not interested.</p>
+<table><thead><tr><th>Your message</th><th>Person</th><th>Firm</th><th>Draft</th></tr></thead><tbody>
+${items}
+</tbody></table></section>`;
+}
+
 // EVENT SINCE THEIR ACCEPT (2026-11-18). Someone who accepted, got the one
 // note, and stayed quiet gets nothing more on a schedule (the operator's rule,
 // 2026-10-13); asked whether to write again at four or six weeks, he chose
@@ -2008,6 +2040,16 @@ function commentsPanel(db) {
   <div class="nbrow"><button type="submit" name="do" value="post">Check this post</button>
   <span class="nbnote">Finds their card by the name the post opens with, then checks it the same way as posts in pasted profiles. About half a minute.</span></div>
 </form></details>`;
+  // WHO ENGAGED WITH HIS POSTS (2026-12-17, src/engagers.mjs): the warmest
+  // people to write to, copied by hand from his notifications.
+  const engagerForm = `<details class="raw"><summary>Paste people who engaged with you</summary>
+<form method="post" action="${SERVER}/comment" class="nb notebox">${back}
+  <select name="kind"><option value="commented">commented on my post</option><option value="liked">liked my post</option><option value="viewed">viewed my profile</option></select>
+  <input name="topic" placeholder="What the post was about, a few words (optional)">
+  <textarea name="list" rows="6" placeholder="Open the list of reactions, comments or profile viewers on LinkedIn, select it all, copy, and paste it here."></textarea>
+  <div class="nbrow"><button type="submit" name="do" value="engagers">Check these people</button>
+  <span class="nbnote">Matches names to cards and records the engagement; anyone new who fits a target gets a card on To paste. About half a minute.</span></div>
+</form></details>`;
   // THREE THINGS, READ WITHOUT OPENING THE POST (2026-10-21): what it says, the
   // comment, and why that comment. The rest is for finding the post or wanting
   // another angle, so it waits behind a click.
@@ -2083,6 +2125,7 @@ function commentsPanel(db) {
 a short comment drafted from your experience, and why that comment. Find it from the search link, comment, then record what you posted. No pitch and
 no link: your headline beside the comment does that. A row leaves once the post is ${COMMENT_WINDOW_DAYS} days old.</p>
 ${postForm}
+${engagerForm}
 ${open.length ? `<table><thead><tr><th>Posted</th><th>Person</th><th>Post and drafts</th></tr></thead><tbody>
 ${items}
 </tbody></table>` : '<p class="dim">Nothing fresh in this week\'s pastes.</p>'}
@@ -4356,6 +4399,7 @@ ${tile({ label: 'AI spend, all time', value: `$${Number(sp.total).toFixed(2)}`, 
 ${costTiles}
 ${goneQuietPanel(db)}
 ${acceptedPanel(db, d)}
+${followupPanel(db)}
 ${inmailPanel(db)}
 ${eventsPanel(db, { worthOnly: true, all: EVENTS })}
 ${commentsPanel(db)}

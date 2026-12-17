@@ -714,6 +714,19 @@ async function commentAction(f) {
     await rebuild();
     return out.trim();
   }
+  if (act === 'engagers') {
+    // WHO ENGAGED WITH HIS POSTS (2026-12-17, src/engagers.mjs): a list he
+    // copied from his notifications, read and judged once, matched to cards.
+    const list = (f.list ?? '').trim();
+    if (!list) throw new Error('Nothing in the box: copy the list of people from LinkedIn and paste it.');
+    const file = join(tmp, `engagers-${Date.now()}.txt`);
+    writeFileSync(file, `${list}\n`);
+    const args = ['run', 'engagers', '--silent', '--', '--kind', String(f.kind ?? 'liked'), '--file', file];
+    if ((f.topic ?? '').trim()) args.push('--post', f.topic.trim().replace(/\s+/g, ' '));
+    const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
+    await rebuild();
+    return out.trim();
+  }
   const id = String(f.id ?? '').trim();
   if (!/^\d+$/.test(id)) throw new Error('no comment id');
   const args = ['run', 'comment', '--silent', '--'];
