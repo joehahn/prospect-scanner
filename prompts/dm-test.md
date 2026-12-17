@@ -53,6 +53,10 @@ evidence: a talk, a panel, an article, a post, a podcast. The shape is the opera
 "Came across your [talk/article] on [its topic]. Very interesting." Name the thing and
 its topic plainly; add at most a brief, plain reaction.
 
+- Never a clause that describes or explains the thing ("built for...", "aimed at...",
+  "which helps..."). They know what they made; naming it is enough. ("Saw the HALO
+  launch at Mosaic in September. Very interesting.", not "...HALO launch, built for
+  digital SME underwriting, very interesting.")
 - Never their self-description: not their About section, headline or bio, quoted or
   paraphrased. From a stranger that reads as someone who studied their profile.
 - Never claim a reaction he did not have: no "stuck with me", "loved your point about",

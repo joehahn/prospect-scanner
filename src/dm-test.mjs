@@ -25,17 +25,33 @@
 import { localDate } from './dates.mjs';
 
 export const ARMS = ['control', 'silent', 'one_line'];
-export const PLAYBOOK = new Set(['silent', 'one_line']);
+// THE FOLLOW-UP-ONLY ARMS (2026-12-16, the operator: "yes, set it up"). People
+// who had already accepted a request sent before the test, and had no message
+// since, alternate between the playbook's first message and the usual open
+// door. Their request went out with a normal note, so they test the message
+// after the accept alone, which is where the playbook claims its largest lift.
+export const POST_ARMS = ['post_control', 'post_playbook'];
+export const PLAYBOOK = new Set(['silent', 'one_line', 'post_playbook']);
 export const SILENT_MARK = '(silent connection request, no note)';
 /** Days a request has had to be accepted, or a message to be answered, before it counts. */
 export const MATURE_DAYS = 14;
 export const STARTED = '2026-12-16';
 
-export function ensureTable(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS dm_test (
+const TABLE_SQL = `CREATE TABLE dm_test (
     person_id   TEXT PRIMARY KEY REFERENCES people(id),
-    arm         TEXT NOT NULL CHECK (arm IN ('control', 'silent', 'one_line')),
-    assigned_at TEXT NOT NULL)`);
+    arm         TEXT NOT NULL CHECK (arm IN ('control', 'silent', 'one_line', 'post_control', 'post_playbook')),
+    assigned_at TEXT NOT NULL)`;
+export function ensureTable(db) {
+  const have = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dm_test'`).get()?.sql;
+  if (!have) { db.exec(TABLE_SQL); return; }
+  if (have.includes('post_playbook')) return;
+  // The first table allowed three arms; widen the check, keeping every row.
+  db.transaction(() => {
+    db.exec('ALTER TABLE dm_test RENAME TO dm_test_old');
+    db.exec(TABLE_SQL);
+    db.exec('INSERT INTO dm_test SELECT person_id, arm, assigned_at FROM dm_test_old');
+    db.exec('DROP TABLE dm_test_old');
+  })();
 }
 
 /** A person's arm, or null if they are not in the test. */
@@ -47,9 +63,9 @@ export function armOf(db, personId) {
 /** The arm the next person takes: control, control, playbook, with the playbook arm alternating. */
 export function nextArm(db) {
   ensureTable(db);
-  const n = db.prepare('SELECT COUNT(*) n FROM dm_test').get().n;
+  const n = db.prepare(`SELECT COUNT(*) n FROM dm_test WHERE arm NOT LIKE 'post_%'`).get().n;
   if (n % 3 !== 2) return 'control';
-  const last = db.prepare(`SELECT arm FROM dm_test WHERE arm != 'control'
+  const last = db.prepare(`SELECT arm FROM dm_test WHERE arm IN ('silent', 'one_line')
       ORDER BY assigned_at DESC, rowid DESC LIMIT 1`).get()?.arm;
   return last === 'silent' ? 'one_line' : 'silent';
 }
@@ -69,6 +85,26 @@ export function assign(db, personIds, now = new Date().toISOString()) {
     const arm = nextArm(db);
     ins.run(id, arm, now);
     out.set(id, arm);
+  }
+  return out;
+}
+
+/**
+ * People who accepted before the test and have had nothing since: each not yet
+ * in the test takes the follow-up arm the last one did not. Returns person to arm.
+ */
+export function assignPost(db, personIds, now = new Date().toISOString()) {
+  ensureTable(db);
+  const has = db.prepare('SELECT arm FROM dm_test WHERE person_id = ?');
+  const ins = db.prepare('INSERT INTO dm_test (person_id, arm, assigned_at) VALUES (?, ?, ?)');
+  let last = db.prepare(`SELECT arm FROM dm_test WHERE arm LIKE 'post_%'
+      ORDER BY assigned_at DESC, rowid DESC LIMIT 1`).get()?.arm ?? 'post_control';
+  const out = new Map();
+  for (const id of personIds) {
+    const prior = has.get(id)?.arm;
+    if (prior) { out.set(id, prior); continue; }
+    const arm = last === 'post_control' ? 'post_playbook' : 'post_control';
+    ins.run(id, arm, now); out.set(id, arm); last = arm;
   }
   return out;
 }
@@ -98,9 +134,21 @@ export function results(db, { now = Date.now() } = {}) {
       EXISTS (SELECT 1 FROM responses r WHERE r.outreach_id = o.id AND r.sentiment = 'positive') positive
     FROM outreach o WHERE o.person_id = ? AND o.channel = 'linkedin_message' AND o.sent_at > ?
     ORDER BY o.sent_at`);
-  const out = Object.fromEntries(ARMS.map((a) => [a, { people: 0, sent: 0, silentSent: 0, mature: 0, accepted: 0,
+  const out = Object.fromEntries([...ARMS, ...POST_ARMS].map((a) => [a, { people: 0, sent: 0, silentSent: 0, mature: 0, accepted: 0,
     messaged: 0, msgMature: 0, replied: 0, positive: 0 }]));
+  const people2 = db.prepare('SELECT person_id, arm, assigned_at FROM dm_test').all();
+  for (const { person_id: id, arm, assigned_at: at } of people2) {
+    if (!arm.startsWith('post_')) continue;
+    const t = out[arm]; t.people++;
+    const msgs = after.all(id, String(at).slice(0, 10));
+    if (!msgs.length) continue;
+    t.messaged++;
+    if (String(msgs[0].sent_at).slice(0, 10) <= cutoff) t.msgMature++;
+    if (msgs.some((m) => m.replied)) t.replied++;
+    if (msgs.some((m) => m.positive)) t.positive++;
+  }
   for (const { person_id: id, arm } of people) {
+    if (arm.startsWith('post_')) continue;
     const t = out[arm]; t.people++;
     const c = cr.get(id, STARTED);
     if (!c) continue;

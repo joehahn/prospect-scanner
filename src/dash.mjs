@@ -12,7 +12,7 @@
 // Usage:  npm run dash            writes data/dashboard.html
 //         npm run dash -- --open  and opens it
 
-import { assign as dmAssign, armOf as dmArmOf, results as dmResults, SILENT_MARK, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
+import { assign as dmAssign, assignPost as dmAssignPost, armOf as dmArmOf, results as dmResults, SILENT_MARK, PLAYBOOK as DM_PLAYBOOK } from './dm-test.mjs';
 import { writeFileSync as writeNow, renameSync, mkdirSync, readFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 
 // WHOLE PAGES ONLY (2026-12-01, the operator: "i loaded next 5 to paste but
@@ -1670,6 +1670,10 @@ function acceptedPanel(db, d) {
        AND channel <> 'linkedin_connect_note' AND created_at > ? ORDER BY id DESC LIMIT 1`);
   const carded = new Set((d.inFlight ?? []).map((p) => p.person_id));
   const commentOpen = openCommentPeople(db);
+  // THE DM TEST'S FOLLOW-UP-ONLY ARMS (src/dm-test.mjs): whoever is listed here
+  // and not yet in the test alternates between the playbook's first message and
+  // the open door. People already in it keep their arm.
+  const dmArm = dmAssignPost(db, rows.map((r) => r.person_id));
   const items = rows.map((r) => {
     const sentOn = db.prepare(`SELECT MAX(sent_at) s FROM outreach WHERE person_id = ?`).get(r.person_id)?.s ?? '';
     const dr = draftOf.get(r.person_id, `${String(sentOn).slice(0, 10)}T23:59:59`);
@@ -1708,7 +1712,8 @@ function acceptedPanel(db, d) {
       : on <= todayIso ? `<b>now</b>${on < todayIso ? `<br><span class="dim">since ${dayName(on)} ${esc(on.slice(5))}</span>` : ''}`
       : `<span class="dim">${dayName(on)} ${esc(on.slice(5))}</span>`;
     return `<tr><td><b>${esc(String(r.accepted_at).slice(0, 10))}</b></td><td>${when}</td>
-      <td>${who}<br><span class="dim">${esc(r.title ?? '')}</span></td>
+      <td>${who}<br><span class="dim">${esc(r.title ?? '')}</span>${DM_PLAYBOOK.has(dmArm.get(r.person_id))
+        ? '<br><i>DM test: three-part message</i>' : ''}</td>
       <td>${esc(r.org_name)}<br>${searchLink(r.name, r.org_name, r.profile_url, r.title)}</td>
       <td>${draft}</td></tr>`;
   }).join('\n');
@@ -3187,14 +3192,15 @@ ${rows.map((r) => `<tr><td>${esc(r.check)}</td><td>${esc(r.label)}</td><td>${r.s
 // Accepts count on requests MATURE_DAYS old; replies on any message after one.
 function dmTestPanel(db) {
   const r = dmResults(db);
-  const name = { control: 'your usual note', silent: 'silent request', one_line: 'one short line' };
+  const name = { control: 'your usual note', silent: 'silent request', one_line: 'one short line',
+    post_control: 'accepted earlier: open door', post_playbook: 'accepted earlier: three-part message' };
   const pct = (a, b) => (b ? `${a} of ${b} (${Math.round((100 * a) / b)}%)` : '—');
   return `<section class="panel"><h2>DM playbook test</h2>
 <p class="lead">Since ${esc(r.started)}, every third connection request on To write today goes out silent or with one
 short line, and whoever accepts gets the three-part message (them, you, one easy question). The others are the control.
 Accepts count once a request is ${r.matureDays} days old. Read around 2027-01-29.</p>
 <table><thead><tr><th></th><th>assigned</th><th>sent</th><th>accepted</th><th>messaged after</th><th>replied</th><th>positive</th></tr></thead>
-<tbody>${['control', 'silent', 'one_line'].map((a) => { const t = r.arms[a];
+<tbody>${['control', 'silent', 'one_line', 'post_control', 'post_playbook'].map((a) => { const t = r.arms[a];
     return `<tr><td>${name[a]}</td><td>${t.people}</td><td>${t.sent}</td><td>${pct(t.accepted, t.mature)}</td>
 <td>${t.messaged}</td><td>${pct(t.replied, t.messaged)}</td><td>${t.positive}</td></tr>`; }).join('')}</tbody></table>
 <p class="dim">About 15–20 people per arm by late January: only a large gap means anything.</p></section>`;
@@ -3446,7 +3452,7 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
   const holdLine = hold ? `<p class="warn" style="margin:.4em 0"><b>Write on or after ${esc(hold.release_after)}</b>${
     hold.condition ? ` — ${esc(hold.condition)}` : ''}</p>` : '';
   const dmLine = !DM_PLAYBOOK.has(dmArm) ? ''
-    : `<p class="warn" style="margin:.4em 0"><b>DM test (${dmArm === 'silent' ? 'silent' : 'one line'}):</b> ${silentCr
+    : `<p class="warn" style="margin:.4em 0"><b>DM test (${dmArm === 'silent' ? 'silent' : dmArm === 'one_line' ? 'one line' : 'follow-up only'}):</b> ${silentCr
       ? 'send the connection request with <b>no note</b>, then press Sent as silent CR.'
       : String(p?.degree ?? '') === '1'
         ? 'after the accept: something specific about them, something human about you, one easy question. No offer, no AI, no call. Once they reply: their goal, then the blocker, then something useful, then a call.'

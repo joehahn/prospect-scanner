@@ -18,7 +18,7 @@
 //
 // Usage:  npm run inbox           then open the printed URL
 
-import { SILENT_MARK } from './dm-test.mjs';
+import { SILENT_MARK, armOf as dmArmOf } from './dm-test.mjs';
 import { createServer } from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, readFileSync, existsSync, statSync, rmSync } from 'node:fs';
@@ -788,6 +788,15 @@ async function note(fields) {
     // No rebuild (2026-12-07): the card is read live (/cards).
     const out = await run(args);
     return out.trim();
+  }
+
+  // THE DM TEST'S SILENT ARM HAS NO NOTE (src/dm-test.mjs), so Draft says so at
+  // once, before a read is spent on a note that will never be written.
+  if (act === 'draft' && channel === 'linkedin_connect_note' && dmArmOf(db, person) === 'silent'
+      && !db.prepare(`SELECT 1 FROM outreach WHERE person_id = ? AND channel = 'linkedin_connect_note'`).get(person)) {
+    throw new Error('No note for this one: it is in the DM test\'s silent arm. Send the connection request '
+      + `on LinkedIn with no note, then put "${SILENT_MARK}" in the box (the card fills it in after a reload) `
+      + 'and press Sent. Once they accept, Draft writes the first message.');
   }
 
   // READ BEFORE DRAFTING, because a note written without a thesis has nothing to

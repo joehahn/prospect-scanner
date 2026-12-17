@@ -967,7 +967,7 @@ async function main() {
   // accept and its later messages each take a part of the playbook.
   const dmArm = dmArmOf(db, personId);
   const dmPart = !DM_PLAYBOOK.has(dmArm) ? null
-    : channel === 'linkedin_connect_note' ? (dmArm === 'one_line' ? 'A' : 'silent')
+    : channel === 'linkedin_connect_note' ? (dmArm === 'one_line' ? 'A' : dmArm === 'silent' ? 'silent' : null)
     : channel === 'linkedin_message' ? (followup ? 'B' : 'C') : null;
   if (dmPart === 'silent' && !revise) {
     throw new Error(`${person.name} is in the DM test's silent arm: send the connection request with no note `

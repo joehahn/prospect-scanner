@@ -38,3 +38,23 @@ test('accepts count on mature requests; replies on messages after the request', 
   assert.deepEqual([r.silent.messaged, r.silent.replied, r.silent.positive], [1, 1, 1]);
   assert.deepEqual([r.control.sent, r.control.mature, r.control.accepted], [1, 0, 0], 'a 5-day-old request is not counted yet');
 });
+
+test('earlier accepts alternate between the open door and the three-part message, apart from the request rotation', async () => {
+  const { assignPost, assign: assignCr } = await import('../src/dm-test.mjs');
+  const db = fresh();
+  const m = assignPost(db, ['a', 'b', 'c']);
+  assert.deepEqual([...m.values()], ['post_playbook', 'post_control', 'post_playbook']);
+  assert.equal(draftArm(db, 'a'), 'dm_post_playbook');
+  // The request rotation still starts at control, control, playbook.
+  assert.deepEqual([...assignCr(db, ['d', 'e', 'f']).values()], ['control', 'control', 'silent']);
+});
+
+test('a three-arm table from before is widened in place', async () => {
+  const { ensureTable } = await import('../src/dm-test.mjs');
+  const db = fresh();
+  db.exec(`CREATE TABLE dm_test (person_id TEXT PRIMARY KEY, arm TEXT NOT NULL CHECK (arm IN ('control', 'silent', 'one_line')), assigned_at TEXT NOT NULL);
+    INSERT INTO dm_test VALUES ('a', 'silent', '2026-12-16')`);
+  ensureTable(db);
+  assert.equal(armOf(db, 'a'), 'silent');
+  db.prepare(`INSERT INTO dm_test VALUES ('b', 'post_playbook', '2026-12-16')`).run();
+});
