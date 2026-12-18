@@ -1,6 +1,18 @@
 # DM playbook test arm
 
-**Version 9, 2026-12-17.**
+**Version 10, 2026-12-18.**
+
+*v10: the one-line note's reaction. A note to a land executive read "Came across your
+post on the Wyoming lis pendens case. Interesting that it surfaced on the buyer's
+second title search." The operator: "i dont understand why this would be interesting".
+The drafter had filled the allowed "brief, plain reaction" with a side detail of the
+post, a reaction he never had. The same day, on a space firm's capture-and-deorbit
+award, he added one true clause from his own field ("Grabbing a satellite that may be
+tumbling is an interesting dynamics challenge"), and asked whether a note should say
+why: only when the reason is his. Now the reaction is "Very interesting." or nothing,
+unless the thing sits in a field of his own, as his background on file gives it, where
+one plain clause on its main point may follow.*
+
 
 *v9 (same day): after an outside read by two models from other makers (GPT and Gemini),
 both of which found the same faults: every draft ran one three-beat template ("saw your
@@ -95,7 +107,11 @@ they said back to them.
 One short line, under 120 characters, naming one thing they made in public, found in the
 evidence: a talk, a panel, an article, a post, a podcast. The shape is the operator's own:
 "Came across your [talk/article] on [its topic]. Very interesting." Name the thing and
-its topic plainly; add at most a brief, plain reaction.
+its topic plainly. The reaction is "Very interesting." or nothing; never a detail of
+theirs picked out as notable, which reads as a reaction he did not have. Only when the
+thing sits in a field of his own, as his background on file gives it, may one plain
+clause on its main point replace it, said as a peer ("Grabbing a satellite that may be tumbling is
+an interesting dynamics challenge.").
 
 - Never a clause that describes or explains the thing ("built for...", "aimed at...",
   "which helps..."). They know what they made; naming it is enough. ("Saw the HALO

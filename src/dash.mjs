@@ -4060,8 +4060,13 @@ function buildAll(db, cfg, targeting, only = null) {
   const weeksLeft = Math.max(1, Math.ceil((monthEnd - now.getDate() + 1) / 7));
   d.trialWeekLeft = d.inmailLeft == null ? 0
     : Math.max(0, Math.min(d.inmailLeft, Math.ceil((d.inmailLeft + sentWeek) / weeksLeft) - sentWeek));
-  d.trialNiche = (p) => TRIAL_SEGMENTS.has(segQ.get(p.person_id))
-    || ['low', 'dormant'].includes(String(p.platform_activity ?? '').toLowerCase());
+  // A PERSON IN THE DM TEST STAYS ON A REQUEST (2026-12-18). The test assigns an
+  // arm only to a connection request; once the week's InMail share renewed, the
+  // trial moved one such card to InMail while it still said "DM test (one line)",
+  // and Draft wrote a full InMail. Any arm, control included, keeps the request,
+  // so the test's counts stay whole.
+  d.trialNiche = (p) => !dmArmOf(db, p.person_id) && (TRIAL_SEGMENTS.has(segQ.get(p.person_id))
+    || ['low', 'dormant'].includes(String(p.platform_activity ?? '').toLowerCase()));
   // WHAT EACH FIRM DOES, one line from its own site, for every card.
   const firmDesc = new Map();
   // "Profile extracted for X" is enrich's placeholder when a site said nothing; not a description.
