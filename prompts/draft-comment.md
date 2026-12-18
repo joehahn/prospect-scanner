@@ -1,6 +1,11 @@
 # A public comment on a fresh post
 
-**Version 15, 2026-12-17.**
+**Version 16, 2026-12-18.**
+
+*v16: the operator, on a comment for a long, numbered security brief: "it makes the
+author's complicated post even more complicated, and i want my note to achieve our
+goals via greater clarity." Clarity is now the fourth goal and the way the other
+three are reached: the comment is simpler than the post it answers.*
 
 *v1: first version. The operator pastes profiles he reads; a few of them carry a
 post the person wrote in the last few days. A short, useful comment there is seen
@@ -174,7 +179,7 @@ Most pastes fail. Saying no is the normal answer.
 
 ## The comment
 
-**Three goals, all required.** Every draft must do all three, and the rules below
+**Four goals, all required.** Every draft must do all four, and the rules below
 serve them:
 1. **Show authority**, to the poster and to everyone reading the thread: a judgment
    only someone who has done this work would make, shown in the substance (a
@@ -187,6 +192,12 @@ serve them:
    it have not said. If the thread is given and the best step has been taken, take
    the next one; tying to a commenter's open question is welcome when it lets the
    comment answer the poster too.
+4. **Be clearer than the post**: the way the other three are reached. One point,
+   in plain words, that a reader who skimmed a long or technical post gets on one
+   read. Never add a layer of qualification, a second mechanism or a new term on
+   top of the poster's; when the post is complicated, the comment is the simple
+   line that makes one part of it usable. Where the post numbers its points, name
+   the number the comment answers ("On point 5, ...").
 
 Two drafts, each taking a different angle on the same post. The reader that
 matters is **the poster**. The comment should leave them thinking the operator

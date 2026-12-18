@@ -92,8 +92,15 @@ const ALIASES = { usa: 'united states', 'u s': 'united states', 'u s a': 'united
   america: 'united states', uae: 'united arab emirates', ksa: 'saudi arabia', uk: 'united kingdom',
   england: 'united kingdom' };
 const countryName = (c) => { const n = norm(c); return CODES[String(c).trim().toUpperCase()] ?? ALIASES[n] ?? n; };
+//
+// A target limited to firm kinds (`where.kinds`) adds its countries for firms of
+// those kinds only (business.mjs), so it opens no event there: a speaker list
+// is every kind of firm, and its countries would file them all. Added
+// 2026-12-18 after the offshore-partners target's India let a procurement
+// summit in Mumbai through and filed 16 manufacturers' procurement heads.
 export function allowedCountries(b) {
-  const list = [...(b.where?.countries ?? []), ...(b.targets ?? []).flatMap((t) => [...(t.where?.countries ?? []), ...(t.reach ?? [])])];
+  const list = [...(b.where?.countries ?? []), ...(b.targets ?? []).flatMap((t) => [
+    ...(t.where?.kinds?.length ? [] : t.where?.countries ?? []), ...(t.reach ?? [])])];
   return new Set(list.map(countryName));
 }
 export function inOperatorCountries(country, allowed) {

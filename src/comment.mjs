@@ -273,6 +273,21 @@ async function more(db, args) {
 }
 
 /** Rewrite draft A on the operator's note; keep the note, and the text before and after. */
+// THE POST ITSELF, NOT ONLY ITS SUMMARY (2026-12-18). A revise saw an 80-character
+// opening and a summary, so "say which numbered item the comment answers" could
+// not be done: the numbers were never in front of it. The evidence row holds the
+// post, or a whole profile paste with the post in its Activity; from a profile,
+// the post is cut out from where its opening appears.
+export function postText(db, row, max = 6000) {
+  const ev = row.evidence_id ? db.prepare('SELECT body FROM evidence WHERE id = ?').get(row.evidence_id) : null;
+  const body = String(ev?.body ?? '');
+  if (!body) return '';
+  const head = String(row.post_excerpt ?? '').replace(/[\u2026.]+$/, '').trim().slice(0, 60);
+  const at = head ? body.indexOf(head) : -1;
+  if (at >= 0) return body.slice(at, at + max).trim();
+  return body.length <= max ? body.trim() : '';
+}
+
 async function revise(db, args) {
   const id = Number(args.revise);
   const row = db.prepare(`SELECT c.*, p.name, p.title, p.org_id FROM comments c
@@ -288,6 +303,7 @@ async function revise(db, args) {
   const user = [
     `## The poster`, `${row.name} — ${row.title ?? '(no title)'}, ${org.name ?? row.org_id}`, ``,
     `## The post`, `Starts: "${row.post_excerpt ?? ''}"`, `In short: ${row.summary ?? ''}`, ``,
+    ...(postText(db, row) ? [`## The post as stored (read it for numbering and wording)`, postText(db, row), ``] : []),
     `## The comment drafted for it`, row.draft_a ?? '', ``,
     `## The operator's note`, note, ``,
     operatorBrief(cfg, business), ``,

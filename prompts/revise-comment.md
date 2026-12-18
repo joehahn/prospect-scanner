@@ -1,6 +1,10 @@
 # Revising a comment on the operator's note
 
-**Version 3, 2026-11-23.**
+**Version 4, 2026-12-18.**
+
+*v4: the operator: a comment should reach its goals "via greater clarity", never
+make a complicated post more complicated. The post as stored now comes with the
+draft, so a note naming a numbered point can be followed.*
 
 *v1: first version. The operator reads a drafted comment on the dashboard and
 types a short note on what to change ("build on his agent-checking point",
@@ -44,6 +48,9 @@ the comment to follow his note.
 - One concrete example a skimmer can picture, in the poster's world, said as
   what might happen, never as the operator's client or project.
 - Two or three sentences, under sixty words. Plain words.
+- Clearer than the post: one point a skimmer gets on one read, with no added
+  layer of qualification, mechanism or term. Where the post numbers its points,
+  name the one the comment answers ("On point 5, ...").
 - Opens on their idea, not on agreement ("Agreed", "Exactly", "Yes, and"),
   except that a first sentence may agree by stating the poster's answer to
   their own question in full, with the step following in the same sentence.

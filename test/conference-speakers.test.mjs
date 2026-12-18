@@ -32,6 +32,10 @@ check(!inOperatorCountries('Germany', allowed), 'a country no one works in is le
 check(inOperatorCountries('', allowed) && inOperatorCountries('Online', allowed), 'unstated or online is let through');
 check(inOperatorCountries('United States and United Kingdom', allowed), 'an event in several countries passes if one is ours');
 check(!inOperatorCountries('Germany, Austria', allowed), 'an event only in others does not');
+const kinded = allowedCountries({ where: { countries: ['US'] }, targets: [
+  { where: { kinds: ['delivery_firm'], countries: ['India'] } }, { reach: ['Canada'] }] });
+check(!inOperatorCountries('India', kinded), "a kind-limited target's country opens no event: speakers are every kind of firm");
+check(inOperatorCountries('Canada', kinded), "a target's reach still opens events there");
 
 // Last year's agenda under next year's header: past talks, not upcoming ones.
 check(staleAgendaYear({ title: 'Summit 2026 | Agenda' }, 2027) === 2026, "an agenda titled with last year's edition is stale");
