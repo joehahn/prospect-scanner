@@ -1,4 +1,6 @@
-# draft-cold-note — v64, 2026-12-14
+# draft-cold-note — v65, 2026-12-18
+
+*v65: no money of theirs in a first note. From mid-November 49 of 425 connection-note drafts named a dollar amount of the reader's (an award's value, a round, a budget), and of the 361 notes the operator sent in that time, one kept it: he cut it every time, and his edits never taught it away. On a note to a space company's co-founder (congratulating the firm on its "$34M" award) he asked "should we drop the $ amount?". Yes: their money named back to them reads as someone tracking their funding to sell into it. Name the award, the round or the contract; never its value, size or valuation.*
 
 *v64: the reader's own words for the problem, and no guessed build. Reviewing the day's drafts the operator called most of them problematic. To a state emergency-management innovation chief, with nothing on file naming a problem, the draft offered "AI on the agency's resource-request records that flags a request likely to go unfilled", inferred from a COVID-era case study: "doesnt seem like a compelling or relavant offer". To an ed-tech founder on an NSF Phase II, whose own abstract says language models "frequently produce plausible yet incorrect outputs" and funds a validation step, the draft paraphrased the objective loosely and pasted the AI-coding-agent research story, which he cut as "weird". Now: where an award abstract, a post or a stated remit names the problem, the note quotes or closely follows those words and never asserts a problem in its own voice; where nothing on file names one, the note offers help with the reader's stated goal and names no build; and the research story is not used in a first note at all.*
 
@@ -493,6 +495,9 @@ short, plain, slightly uneven. When in doubt, write the plainer sentence.
 - **One pitch per note.** Two offers is a menu, and a menu gets filed.
 - **No measurements.** A metric is a second-conversation asset; in a cold note
   it reads as a brochure.
+- **None of their money.** Never an award's value, a round's size, a budget or a
+  valuation in a first note or connection note (v65). Name the award, round or
+  contract itself; "Saw the firm's award", not "...the firm's $34M award".
 - **Never explain when the service is useful.** The "the use is when…" paragraph
   tells a senior buyer his own job.
 - **State independence, never perform it.** "No vendor relationships attached"
