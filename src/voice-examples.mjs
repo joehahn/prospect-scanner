@@ -124,6 +124,15 @@ export function poolOf(channel) {
 const RECORDED = '(d.sent_recorded_at IS NULL OR d.sent_recorded_at < ?)';
 const NO_CUTOFF = '9999';
 
+// THE DM TEST'S NOTES TEACH NOTHING (2026-12-19). The playbook arms' notes
+// (src/dm-test.mjs) follow prompts/dm-test.md, not his usual voice: a one-line
+// request, or a three-part first message. Three of the fifteen latest
+// connection notes were one-liners, and a control-arm draft to a risk chief came
+// back one line ending "A very interesting topic." Shown as ordinary examples
+// they bend the control arm toward the arm it is measured against.
+const notInTest = (db) => db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dm_test'`).get()
+  ? `d.person_id NOT IN (SELECT person_id FROM dm_test WHERE arm IN ('silent', 'one_line', 'post_playbook'))` : '1';
+
 const inPool = (channel) => `d.channel IN (${poolOf(channel).map(() => '?').join(', ')})`;
 
 // FOLLOW-UPS LEARN FROM FOLLOW-UPS (2026-10-12). The first message after an
@@ -186,7 +195,7 @@ export function pickExamples(db, { personId, channel, packageId, superseded = []
   const rows = db.prepare(`SELECT d.id, d.person_id, d.org_id, d.channel, d.package_id, d.body, d.sent_text
       FROM drafts d WHERE d.sent_text IS NOT NULL AND TRIM(d.sent_text) <> ''
        AND d.person_id IS NOT NULL AND d.person_id <> ? AND d.org_id <> ? AND d.id < ? AND ${inPool(channel)}
-       AND ${RECORDED} AND ${sameKind(followup)}
+       AND ${RECORDED} AND ${sameKind(followup)} AND ${notInTest(db)}
      ORDER BY d.id DESC`).all(personId, me.person.org_id, before ?? Number.MAX_SAFE_INTEGER, ...poolOf(channel),
        recordedBefore ?? NO_CUTOFF);
   // ^ `before`, for a replay: only notes drafted before the one being replayed,
@@ -416,7 +425,7 @@ export function recentExamples(db, { personId, channel, superseded = [], neverCl
   const rows = db.prepare(`SELECT d.id, d.person_id, d.org_id, d.channel, d.package_id, d.body, d.sent_text, d.created_at
       FROM drafts d WHERE d.sent_text IS NOT NULL AND TRIM(d.sent_text) <> ''
        AND d.person_id IS NOT NULL AND d.person_id <> ? AND d.org_id <> ? AND d.id < ? AND ${inPool(channel)}
-       AND ${RECORDED} AND ${sameKind(followup)}
+       AND ${RECORDED} AND ${sameKind(followup)} AND ${notInTest(db)}
      ORDER BY d.id DESC`).all(personId, me.org_id, before ?? Number.MAX_SAFE_INTEGER, ...poolOf(channel),
        recordedBefore ?? NO_CUTOFF);
   const asked = db.prepare(`SELECT revise_note FROM drafts WHERE person_id = ? AND id <= ?

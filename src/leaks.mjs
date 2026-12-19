@@ -140,7 +140,10 @@ const PUBLIC_NAMES = new Set(['Google', 'Microsoft', 'Amazon', 'AWS', 'Anthropic
   'LinkedIn', 'GitHub', 'Tavily', 'Guidewire', 'Cognizant', 'Accenture', 'Deloitte', 'Capgemini',
   'Salesforce', 'ServiceNow', 'Databricks', 'Snowflake', 'UiPath', 'Infosys', 'Wipro', 'EPAM', 'Genpact',
   'NVIDIA', 'Nvidia', 'IBM', 'SAP', 'Workday', 'Greenhouse', 'Lever', 'Ashby', 'Playwright',
-  'PR Newswire', 'Business Wire', 'GlobeNewswire', 'Gartner', 'McKinsey', 'FDIC', 'Coursera', 'ZoomInfo', 'Dropbox']);
+  'PR Newswire', 'Business Wire', 'GlobeNewswire', 'Gartner', 'McKinsey', 'FDIC', 'Coursera', 'ZoomInfo', 'Dropbox',
+  // Federal funders the clearance gate names (gate.mjs); they enter the book when
+  // one of their people speaks at a conference (2026-12-19).
+  'Space Development Agency', 'Defense Innovation Unit']);
 // Firms whose whole name is an ordinary word, which a comment uses as a word.
 const COMMON_WORDS = new Set(['Action', 'Enumerate', 'Frontier', 'Summit', 'Beacon', 'Pinnacle', 'Fortune']);
 function bookFirms() {

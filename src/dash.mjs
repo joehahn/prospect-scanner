@@ -1681,7 +1681,7 @@ function acceptedPanel(db, d) {
     // on the paste list (2026-11-16, his request); the row's own profile link
     // is the one opened.
     const who = carded.has(r.person_id)
-      ? `<a class="cardlink" href="?card=p-${esc(r.person_id)}" target="_blank" title="Opens their card and their profile, each in its own tab">${esc(r.name)}</a>`
+      ? `<a class="cardlink" href="?card=p-${esc(r.person_id)}" target="_blank" title="Opens their card in its own tab">${esc(r.name)}</a>`
       : `${esc(r.name)} <span class="dim">(no card in this run)</span>`;
     // The message alone, wrapped: the stored body carries the drafter's NOTES
     // too, and a <pre> of it ran far off the right edge of the page.
@@ -1997,7 +1997,7 @@ function goneQuietPanel(db) {
 One short nudge on the same thread; a row leaves once you record it or they answer, and after that nudge, let it go.</p>
 <table><thead><tr><th>Person</th><th>What they said</th><th>Your answer</th></tr></thead><tbody>
 ${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.title ?? '')}</span><br>${esc(r.org_name)}<br>
-<a class="cardlink" href="index.html?card=p-${esc(r.id)}" target="_blank" title="Opens their card and their profile, each in its own tab">their card</a></td>
+<a class="cardlink" href="index.html?card=p-${esc(r.id)}" target="_blank" title="Opens their card in its own tab">their card</a></td>
 <td><span class="dim">${esc(String(r.asked_at).slice(0, 10))}</span><br>${esc(r.asked ?? '')}</td>
 <td>${esc(chan(r.sent.channel))}, ${esc(r.sent.sent_at)}${r.sent.subject ? `<br><span class="dim">${esc(r.sent.subject)}</span>` : ''}<br><b>${r.days} days quiet</b></td></tr>`).join('\n')}
 </tbody></table></section>`;
@@ -2078,7 +2078,7 @@ function commentsPanel(db) {
         c.rating != null ? `<br><span class="dim">prospect ${esc(String(c.rating))}/5</span>` : ''}${
         waiting.has(c.person_id) ? `<br><b>accepted ${esc(waiting.get(c.person_id).slice(5))}</b><br><span class="dim">no note yet: comment first, then the note two weekdays after</span>` : ''}</td>
       <td>${esc(c.name)}<br><span class="dim">${esc(c.title ?? '')}</span><br>${esc(c.org_name)}<br>
-        <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card and their profile, each in its own tab">their card</a><br>${
+        <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card in its own tab">their card</a><br>${
         searchLink(c.name, c.org_name, c.profile_url, c.title)}</td>
       <td><p><b>The post</b>, starting &ldquo;${esc(String(c.post_excerpt ?? '').trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;<br>${esc(c.summary)}</p>
         <p><b>Your comment</b> ${copyBtn(c.draft_a)}</p><div class="wrapped">${esc(c.draft_a)}</div>
@@ -2316,13 +2316,15 @@ const isProfile = (u) => /linkedin\.com\/in\//i.test(String(u ?? ''));
 // of twenty cards left twenty LinkedIn tabs open, each a heavy page, and the
 // operator's browser grew slow to render LinkedIn. A named target sends every
 // click to the same tab.
+// GOOGLE FIRST (2026-12-19, the operator: "in all cards reverse order of search
+// LinkedIn search Google"): it lands on the right profile more often.
 function searchLink(name, org, profileUrl, title) {
   if (isProfile(profileUrl)) {
-    return `<a class="search" href="${esc(profileUrl)}" target="linkedin" rel="noopener">open profile</a> ${webSearchLink(name, org, title)}`;
+    return `${webSearchLink(name, org, title)} <a class="search" href="${esc(profileUrl)}" target="linkedin" rel="noopener">open profile</a>`;
   }
   const q = encodeURIComponent(`${searchName(name)} ${searchFirm(org)}`.trim());
   const href = `https://www.linkedin.com/search/results/people/?keywords=${q}`;
-  return `<a class="search" href="${esc(href)}" target="linkedin" rel="noopener">search LinkedIn</a> ${webSearchLink(name, org, title)}`;
+  return `${webSearchLink(name, org, title)} <a class="search" href="${esc(href)}" target="linkedin" rel="noopener">search LinkedIn</a>`;
 }
 
 // A WEB SEARCH FOR THE PROFILE (2026-12-09, the operator: searching Google for
@@ -2503,8 +2505,10 @@ ${balanceForm}</section>`;
   const pastedLine = (p) => { const x = pastedQ.get(p.person_id);
     return x?.at ? `<p class="meta"><span class="vd write">&#10003; profile pasted ${esc(String(x.at).slice(0, 10))}</span>${
       /^https?:/.test(x.source_url ?? '') ? ` · <a href="${esc(x.source_url)}" target="_blank" rel="noopener">the profile</a>` : ''}</p>` : ''; };
+  // THE PERSON'S ID ON EVERY CARD (2026-12-19, the operator: "put person_id in card"),
+  // small, so a card can be named to a command without looking it up.
   const blindCard = ({ p, pick }) => `<article class="card" id="r-${esc(p.person_id)}">
-  <header><h3>${esc(p.name)} <span class="title">${esc(p.title ?? '')}</span></h3></header>
+  <header><h3>${esc(p.name)} <span class="title">${esc(p.title ?? '')}</span> <span class="pid dim" style="font-size:.6em;font-weight:normal;font-family:ui-monospace,monospace">${esc(p.person_id)}</span></h3></header>
   <p class="meta">${esc(p.org_name ?? '')} · ${facts(pick, p)}</p>
   ${whatTheyDo(p)}
   ${pastedLine(p)}
@@ -2561,7 +2565,7 @@ ${balanceForm}</section>`;
     return `<article class="card" id="r-${esc(p.person_id)}" data-name="${esc(p.name)}"${readyAxes(p)}>
   <header><h3><span class="rank rating ${rating >= 3 ? '' : 'flag'}">judge: ${rating}/5${
       spread >= 2 ? ' ±' : ''}</span> ${esc(p.name)}
-    <span class="title">${esc(p.title ?? '')}</span></h3></header>
+    <span class="title">${esc(p.title ?? '')}</span> <span class="pid dim" style="font-size:.6em;font-weight:normal;font-family:ui-monospace,monospace">${esc(p.person_id)}</span></h3></header>
   <p class="meta"><span class="firm">${esc(p.org_name ?? '')}</span> · ${esc(ranker)} ${match}${(() => {
     const away = outsideCountries(biz(), { country: p.country, location: p.location, kind: p.org_kind });
     return away ? ` · <span class="flag">outside your countries (${esc(away)})</span>` : ''; })()}
@@ -2686,6 +2690,10 @@ ${balanceForm}</section>`;
     return card(c) + (rest.length ? `<p class="meta" style="margin:-6px 0 14px 12px">Also at ${esc(c.p.org_name ?? '')}: ${
       rest.map((x) => `${esc(x.p.name)} (judge ${x.rating}/5)`).join(', ')}</p>` : '');
   };
+  // THE WRITE LIST FIRST (2026-12-19). It hands out the DM test's arms, and the
+  // cards below read them; built after them, a card given its arm in this very
+  // build went out without its "DM test (one line)" line until the next one.
+  const writeHtml = writePanel(db, cardOf, (c) => { const m = decided(c); return !!m && m.verdict !== 'write'; }, d);
   const askedPanel = asked.length ? `<section class="panel"><h2>Asked to paste: ${asked.length}</h2>
 <p class="lead">You asked for these, whatever their rating. Each leaves this list once its profile is pasted.</p>
 ${asked.map((c) => (BLIND && !decided(c) ? blindCard(c) : openCard(c))).join('')}</section>` : '';
@@ -2698,7 +2706,7 @@ ${picked.filter((b) => b.cs.length).map((b) => { const r = record.get(b.from);
     return `<h3>Rated ${b.from}, likely to reach ${b.goal} or more: ${b.cs.length}</h3>
 <p class="lead dim">So far: ${r.pasted ? `${r.lifted} of ${r.pasted} pasted reached ${b.goal}` : 'none pasted yet'}.</p>
 ${b.cs.map((c) => (BLIND && !decided(c) ? blindCard(c) : openCard(c))).join('')}`; }).join('')}</section>` : '';
-  return intro + writePanel(db, cardOf, (c) => { const m = decided(c); return !!m && m.verdict !== 'write'; }, d)
+  return intro + writeHtml
     + pastePanel(db, hasCard) + askedPanel + pickPanel
     + `<section class="panel"><h2>${open.length} to decide${BLIND ? ', blind' : ', best first'}</h2>
 <p class="lead">${BLIND ? 'The judge has rated these 1 to 5; its rating stays hidden until you click, and the order here is neutral, so your answer is yours.'
@@ -2906,50 +2914,23 @@ function askedToPaste(db) {
 
 // THE CARD-AND-PROFILE CLICK AND THE COPY BUTTONS, as constants so any page
 // that lists people can carry the same clicks.
-const CARD_TABS_JS = `// THE PROFILE OPENS WITH THE CARD (2026-11-14). The operator: "whenever i click
-// button that would open card in a new tab, also open the profile in new tab
-// too", on the cards and on Worth a comment. His click opens, in his browser,
-// the link already on that card (the profile he pasted, or the people-search
-// link): nothing new is linked, and nothing reads the page it opens. Into the
-// same named tab as that link, so a session still leaves one LinkedIn tab.
+const CARD_TABS_JS = `// A CARD LINK OPENS THE CARD, AND NOTHING ELSE (2026-12-19, the operator: "when
+// i click ↗, or link to card, remove the auto-li-search since that search
+// usually fails"). From 2026-11-14 a card link also opened the card's LinkedIn
+// link; from mid-December LinkedIn sent many of those searches to its 404 page.
+// The one exception is a name with no card yet (the paste list's rated-2
+// picks): its link opens that name's Google search, which finds the profile
+// more often than LinkedIn's own, so there is still somewhere to paste from.
 document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a.cardlink');
-  if (!a) return;
-  // The card's own search link; from the paste list, the card the link names.
-  const s = a.closest('article.card, tr, li')?.querySelector('a.search')
-    || document.getElementById(a.dataset.card || '')?.querySelector('a.search');
-  if (!s) return;
-  // ONE POP-UP PER CLICK (2026-11-17). A browser lets a click open one window
-  // by script; a page opened from disk without pop-ups allowed blocked the
-  // second, so the card opened and the profile did not. The card now opens as
-  // the link's own click, and only the profile is opened by script.
-  // PROFILE FIRST, THEN THE CARD (2026-11-14). The browser puts each tab a page
-  // opens right next to that page, so the last one opened sits leftmost; the
-  // operator wants the card on the left. Both open only with pop-ups allowed
-  // for this local page, which he has set.
-  if (a.dataset.nocard) e.preventDefault();
-  // HIS CLICK ONLY (2026-12-18). From mid-December LinkedIn sent about half the
-  // search tabs that "Open next 5" opened at once to linkedin.com/404/, however
-  // they were spaced; his own clicks, one search loading at a time, never
-  // failed. An outside read (GPT and Gemini) agreed: LinkedIn now refuses
-  // several people searches booting together in one session, and tripping it
-  // repeatedly is what puts an account at risk. So the button opens the cards
-  // only, and each search opens on his click of the card's link.
-  if (!e.isTrusted) return;
-  const w = window.open(s.href, '_blank');
+  if (!a || !a.dataset.nocard) return;
+  e.preventDefault();
+  const G = 'a.search[href*="google.com"]';
+  const g = a.closest('article.card, tr, li')?.querySelector(G)
+    || document.getElementById(a.dataset.card || '')?.querySelector(G);
+  if (!g) return;
+  const w = window.open(g.href, 'websearch');
   if (w) try { w.opener = null; } catch {}
-  // A BLOCKED POP-UP SAYS SO (2026-11-17). On an address the browser has not
-  // been told to trust, Open all opened one tab and nothing said why.
-  else if (!document.getElementById('popnote')) {
-    const n = document.createElement('div');
-    n.id = 'popnote';
-    n.style.cssText = 'position:fixed;top:12px;right:12px;z-index:100;max-width:380px;padding:10px 14px;'
-      + 'font:14px system-ui;border-radius:6px;background:#b3261e;color:#fff;cursor:pointer';
-    n.textContent = 'The browser blocked the other tabs. Click the blocked pop-up icon at the right end '
-      + 'of the address bar, choose Always allow for this site, then click again. (Click to close.)';
-    n.onclick = () => n.remove();
-    document.body.appendChild(n);
-  }
 });
 // Open all: each name's own click, last name first, so that with every tab
 // placed next to this page the first name ends up leftmost.
@@ -3034,7 +3015,7 @@ const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:ce
 // A paste-list name opens its card on the left and the profile on the right,
 // as the card's own arrow does (2026-11-14, his request).
 const pasteCardLink = (p) => `<a class="cardlink" href="?card=r-${esc(p.person_id)}" target="_blank" data-card="r-${
-  esc(p.person_id)}" title="Opens their card and their profile, each in its own tab">${esc(p.name)}</a>`;
+  esc(p.person_id)}" title="Opens their card in its own tab">${esc(p.name)}</a>`;
 // NO CARD YET (2026-12-10, the operator: "when the 3's are all pasted ... I want
 // the 2s to then get queued up"). Every rated-2 pick left was someone picked up
 // from another profile's sidebar, kept off the cards until their own profile
@@ -3919,7 +3900,7 @@ function cards(list, cfg, d) {
       <header><h3>${status === 'in_flight' ? '<span class="rank flag">sent</span>'
         : j ? `<span class="rank rating ${j.rating >= 3 ? '' : 'flag'}">judge: ${j.rating}/5${j.spread >= 2 ? ' ±' : ''}</span>`
         : '<span class="rank rating flag">not judged</span>'} ${esc(p.name)}
-        <span class="title">${esc(p.title ?? 'title unknown')}</span></h3></header>
+        <span class="title">${esc(p.title ?? 'title unknown')}</span> <span class="pid dim" style="font-size:.6em;font-weight:normal;font-family:ui-monospace,monospace">${esc(p.person_id)}</span></h3></header>
       ${abroad ? `<div class="blocked"><h4>Outside your countries</h4><ul><li>${esc(p.location ?? abroad)}: no target of yours covers ${
         esc(abroad)} for a firm of this kind</li></ul></div>` : ''}
       ${cooling.length ? `<div class="blocked"><h4>Cooling off</h4><ul>${
