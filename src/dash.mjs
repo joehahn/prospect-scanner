@@ -2934,7 +2934,7 @@ document.addEventListener('click', (e) => {
   // failed. An outside read (GPT and Gemini) agreed: LinkedIn now refuses
   // several people searches booting together in one session, and tripping it
   // repeatedly is what puts an account at risk. So the button opens the cards
-  // only, and each search opens on his click or on "l" in the card's tab.
+  // only, and each search opens on his click of the card's link.
   if (!e.isTrusted) return;
   const w = window.open(s.href, '_blank');
   if (w) try { w.opener = null; } catch {}
@@ -2951,33 +2951,6 @@ document.addEventListener('click', (e) => {
     document.body.appendChild(n);
   }
 });
-// "l" ON A CARD'S OWN TAB (2026-12-18): opens that card's search or profile
-// link into the one LinkedIn tab, as clicking it would, so "Open next 5" can
-// open the cards alone and each search still costs one key, never a burst.
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'l' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
-  const only = new URLSearchParams(location.search).get('card');
-  const s = only && document.getElementById(only)?.querySelector('a.search');
-  if (s) window.open(s.href, 'linkedin');
-});
-// The key is shown on the link itself, so it is found without being told.
-(() => {
-  const only = new URLSearchParams(location.search).get('card');
-  if (!only) return;
-  const mark = () => {
-    const s = document.getElementById(only)?.querySelector('a.search');
-    if (!s || s.dataset.keyhint) return;
-    s.dataset.keyhint = '1';
-    const k = document.createElement('kbd');
-    k.textContent = 'press l';
-    k.title = 'Press the l key on this tab to open this LinkedIn link';
-    k.style.cssText = 'margin-left:.35em;padding:0 .3em;border:1px solid #999;border-radius:3px;font-size:.8em';
-    s.after(k);
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark); else mark();
-  document.addEventListener('cards-live', mark);
-})();
 // Open all: each name's own click, last name first, so that with every tab
 // placed next to this page the first name ends up leftmost.
 // ONE NAME AT A TIME, 400 ms APART (2026-11-20, the operator): clicked in one
@@ -3056,7 +3029,7 @@ const MORE_TO_PASTE = `<form method="post" action="${SERVER}/more-to-paste" clas
 // before it and "5 more" fell to its own line below Open all.
 // Since 2026-12-01 the button opens five at a time and the list already holds
 // everyone, so "5 more" shows only when the list is empty.
-const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><button type="button" class="openall" title="Opens the next five cards on this list, each in its own tab; press l on a card to open its LinkedIn search">Open next 5 cards</button></div>`;
+const OPEN_ALL = `<div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><button type="button" class="openall" title="Opens the next five cards on this list, each in its own tab; click search LinkedIn on each card">Open next 5 cards</button></div>`;
 
 // A paste-list name opens its card on the left and the profile on the right,
 // as the card's own arrow does (2026-11-14, his request).
@@ -3162,7 +3135,7 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
       c.pick?.timing_what ? ` · <span class="dim">${esc(c.pick.timing_what)}</span>` : ''} · <b>${esc(t === 'silent'
         ? 'connection request, NO note' : sendChannel(c.p, d))}</b>${DM_PLAYBOOK.has(t) ? ` · <i>DM test: ${t === 'silent' ? 'silent' : 'one line'}</i>` : ''}${picked ? ' · <i>your pick</i>' : ''}</li>`; };
   return `<section class="panel" id="ready-write"><h2>To write today: ${rows.length}</h2>
-<div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list, each in its own tab; press l on a card to open its LinkedIn search">Open next 5 cards</button></div>
+<div style="margin:.6em 0"><button type="button" class="openall" data-list="write" title="Opens the next five cards on this list, each in its own tab; click search LinkedIn on each card">Open next 5 cards</button></div>
 <p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days
 (or, with no LinkedIn profile, who has an address and was worked on then), not yet written to, one per firm, in the judge's order,
 with the channel your rules pick. Each card opens with its note box ready: click Draft. A name leaves once its send is recorded,
