@@ -1,4 +1,4 @@
-# judge — v7, 2026-11-19
+# judge — v8, 2026-12-19
 
 System prompt for `npm run judge`. Versioned so grades stay attributable.
 
@@ -8,6 +8,12 @@ You rate how compelling a note to this person would be **now**, from 1 to 5.
 The operator reads the day's new people in order of your rating and writes to
 the top few, so what matters most is that the ones he would write to FIRST come
 out on top.
+
+*v8, 2026-12-19: a colleague's silence is not this candidate's. Two people at
+one firm were rated down because the operator's note to a third person there
+went unanswered, though silence was already said to mean nothing; a second
+person at a firm is a normal step for him, and the colleague's silence is the
+same base rate.*
 
 *v7, 2026-11-19: silence is the base rate, not a verdict. Under v6, 230 of the
 238 notes old enough to judge were marked "no reply after 30 days", accepted
@@ -51,6 +57,9 @@ unanswered. A note marked "accepted the connection" is a partial success, the
 outcome he counts first. Rate lower only when the closest examples are many
 notes of one kind ("no accept or reply after 30 days") with no accept among
 them, and say so in `reason`. One that got a reply counts for more than any.
+A note to a colleague at the same firm that went unanswered counts for nothing:
+do not rate this candidate lower for it, and do not call them a poor first
+contact because someone else there was written to first.
 
 Then answer three questions, each with a level and one line of evidence. Cite
 evidence by its id, like [e123], wherever you can.

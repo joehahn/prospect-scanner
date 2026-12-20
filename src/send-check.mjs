@@ -38,7 +38,7 @@ function placesNamed(text) {
  * @param person    { name } of the recipient
  * @param orgName   the recipient's firm on file
  */
-export function sendProblems(text, { person = null, orgName = null } = {}) {
+export function sendProblems(text, { person = null, orgName = null, aliases = [] } = {}) {
   const t = String(text ?? '');
   const out = [];
   for (const [re, why] of INTERNAL) if (re.test(t)) out.push(`It ${why}.`);
@@ -62,10 +62,32 @@ export function sendProblems(text, { person = null, orgName = null } = {}) {
     if (greet) {
       const parts = String(person.name).toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter(Boolean);
       const g = greet[1].toLowerCase();
-      if (!parts.some((p) => p === g || p.startsWith(g) || g.startsWith(p))) {
+      // A NAME THEY GO BY, quoted in their own sourced records (a CFO's filing
+      // gave his first name with a nickname in quotes, 2026-12-20), is their
+      // name: the drafter greeted him as his filing does, and the check refused
+      // the note it had written.
+      const known = aliases.map((a) => String(a).toLowerCase());
+      if (!known.includes(g) && !parts.some((p) => p === g || p.startsWith(g) || g.startsWith(p))) {
         out.push(`It greets "${greet[1]}", and the card is ${person.name}.`);
       }
     }
   }
   return [...new Set(out)];
+}
+
+/**
+ * Names a person goes by, as their own records quote them: a quoted word after
+ * a part of their name ("Harold “Hal” Q. Ostrander", "Robert 'Bob' Lee").
+ */
+export function quotedAliases(texts, name) {
+  const first = String(name ?? '').split(/\s+/).filter(Boolean)
+    .map((w) => w.replace(/[^\p{L}'-]/gu, '')).filter(Boolean);
+  const out = new Set();
+  for (const t of texts) {
+    for (const w of first) {
+      const re = new RegExp(`\\b${w}\\s+["“'‘(]([A-Z][a-z]+)["”'’)]`, 'g');
+      for (const m of String(t ?? '').matchAll(re)) out.add(m[1]);
+    }
+  }
+  return [...out];
 }

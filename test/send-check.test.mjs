@@ -3,7 +3,7 @@
 // 427 recorded sends it flagged 4, each a real mistake.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sendProblems } from '../src/send-check.mjs';
+import { sendProblems, quotedAliases } from '../src/send-check.mjs';
 
 const person = { name: 'Omar Haddad' };
 
@@ -33,4 +33,12 @@ test('a greeting to someone else is caught, a title or nickname prefix is not', 
   assert.equal(sendProblems('Hi Ana, a note.', { person }).length, 1);
   assert.deepEqual(sendProblems('Hi Dr. Haddad, a note.', { person }), []);
   assert.deepEqual(sendProblems('Hi Om, a note.', { person }), []);
+});
+
+test('a nickname their own records quote is their name', () => {
+  const p = { name: 'Harold Q. Ostrander' };
+  const aliases = quotedAliases(['Harold “Hal” Q. Ostrander will become CFO'], p.name);
+  assert.deepEqual(aliases, ['Hal']);
+  assert.deepEqual(sendProblems('Hi Hal, a note.', { person: p, aliases }), []);
+  assert.equal(sendProblems('Hi Sal, a note.', { person: p, aliases }).length, 1);
 });
