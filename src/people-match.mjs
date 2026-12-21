@@ -199,3 +199,24 @@ export function isPlaceholderName(name) {
   const w = s.split(' ');
   return w.length >= 2 && SEAT_WORD.has(w[0]) && w.slice(1).every((x) => COUNT_WORD.test(x) || SEAT_WORD.has(x));
 }
+
+/**
+ * SEVERAL PEOPLE IN ONE NAME FIELD (2026-12-21). A law-firm article's byline,
+ * "Harold Ostrander, Wendy Pell, Esq., and Ravi Quill", came back from a
+ * search as one person, and five such cards reached the paste list: the
+ * operator pasted one author's profile onto a card named for three.
+ *
+ * Returns the separate names, or the input alone when it is one person. A part
+ * is a name only if it has two or more words and is not a credential, so
+ * "Earl Q. Vance, III" and "Pat Lin, CFP ®, CTFA" stay one person.
+ */
+export function splitNames(field) {
+  const raw = String(field ?? '').trim();
+  if (!raw) return [];
+  const parts = raw.split(/\s*(?:,|;|\s&\s|\band\b)\s*/).map((p) => p.trim()).filter(Boolean);
+  // A surname has lower-case letters: "Dip LP" and "CFP ®" are credentials.
+  const isName = (p) => /^\p{Lu}[\p{L}'’.-]*(\s+\p{Lu}[\p{L}'’.-]*)+$/u.test(p)
+    && /\p{Ll}/u.test(p.split(/\s+/).at(-1)) && !/\b(Esq|Jr|Sr|CFP|CPA|LLP|LLC|Inc)\b/.test(p);
+  const names = parts.filter(isName);
+  return names.length >= 2 ? names : [raw];
+}

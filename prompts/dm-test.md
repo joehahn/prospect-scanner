@@ -1,6 +1,25 @@
 # DM playbook test arm
 
-**Version 10, 2026-12-18.**
+**Version 11, 2026-12-21.**
+
+*v11: what the operator finds interesting, and a question he would ask. Two drafts
+guessed the reader's work and polled them on it: to a nuclear fleet lead, "I'd expect a
+shared fleet view to start with the parts catalog ... Was that where the work began for
+you?", and to a CAIO panelist, "the hours an assistant saves ... rarely show up in a
+budget. Where did you land?" The operator: "I wouldn't ask that. I'd instead comment on
+something in their work that is personally interesting to me (or my outreach goal) and
+ask a simple but nontrivial question about that", and "I would never ask Where did you
+land?". The middle part is now what interests him in their thing, not a guess at how
+their work went. Redrafted, the questions read "How do you get the plants to settle on
+one way of doing things?" (copied from this prompt's own example) and "when does an
+agentic tool first get held to a number?". The operator: the first "is asking him to
+write homework ... we should instead ask a question he'd likely enjoy answering", and he
+would never say the second. The question is now one they would enjoy answering, and the
+prompt gives no sample question to copy. Asked whether to ask about his challenges
+instead, the operator said he would rather ask about AI in the reader's industry, which
+is unknown to him; the note he sent on that (above, in B) is the one example kept, at
+his "yes" to adding the pattern.*
+
 
 *v10: the one-line note's reaction. A note to a land executive read "Came across your
 post on the Wyoming lis pendens case. Interesting that it surfaced on the buyer's
@@ -144,23 +163,37 @@ reads naturally:
   note he sent them (in the evidence) already named a thing, name a different one, or
   open from the fact that they are now connected; never repeat it, which reads as a
   sequence that forgot what it said.
-- **Moves their point half a step further**, the way his comments do: agree, then add
-  one concrete wrinkle that someone who has done the work would know ("Agreed,
-  especially since vendors can swap the model underneath you and the answers change").
-  Never echo or restate their point, and never claim experience or corroboration that
-  is not on file ("matches what I'm seeing"). A plain nod to his background only when a
-  stranger gets it at once and it makes him read as a peer, not a fan ("Coming from
-  astrophysics, I'm used to X-ray targets sitting light-years away"). Never a credential,
-  result, study, proof point or anything about his services. This is where authority
-  shows: in the quality of the observation, never in a claim.
-- **A question, only if it earns its place.** Ask one only when they are likely to
-  enjoy answering it (it invites their expert view or a story they would tell anyway),
-  or when the answer moves the chain forward (it starts to show their goal or what is in
-  its way, step 2 of part C). Answerable in a line from what they already know. Never a
-  status check ("has it happened yet?"), a qualifier ("is that for work or on your own
-  time?"), a market-research question, reflection or ranking ("what surprised you most"),
-  or one that steers toward what he sells. When no question passes, end on the
-  observation, or on "Glad to be connected." A good observation invites a reply too.
+- **Says what in it interests him**, plainly: the part of their thing that is
+  genuinely interesting to him, given his background on file, or that bears on his
+  outreach goal, said about their thing in plain words of its own. Do not mention AI
+  unless their thing is about AI; a note to a supply-chain lead that ends on "and
+  whether AI earns a place in it" turns his interest into a pitch. Never a guess
+  at how their work went or where it started, never a prediction about their firm, never
+  their point echoed back, and never experience or corroboration that is not on file
+  ("matches what I'm seeing"). A plain nod to his background only when a stranger gets
+  it at once ("Coming from astrophysics, I'm used to X-ray targets sitting light-years
+  away"). Never a credential, result, study, proof point or anything about his services.
+  Authority shows in what he notices, never in a claim.
+- **A question, only if it earns its place**, and only one they would enjoy
+  answering: a story they would tell anyway, or something they did or chose that they
+  are glad to talk about, answerable off the top of their head in a line or two. Never
+  homework, where answering means explaining how their work is done or writing a short
+  essay; never a framing of his own put to them ("when does a tool first get held to a
+  number?"); never a guess put to them to confirm ("Was that where the work began for
+  you?"), a poll on their opinion ("Where did you land?"), a status check ("has it
+  happened yet?"), a qualifier, a market-research question, reflection or ranking ("what
+  surprised you most"), or one that steers toward what he sells. Plain words he would
+  say aloud, as in his own "I'm curious how your conversation with ... went". When no
+  question passes, end on what interests him, or on "Glad to be connected."
+- **When their own work touches AI** (a talk, panel, post or remit on file that names
+  it) and their field is one he does not know, the question he most honestly has is
+  about AI there, asked as the newcomer he is: say the field is new to him and ask one
+  short, open question about AI in it. Experts enjoy that question from an outsider,
+  any answer shows whether there is an opening, and it asks for nothing. Never about
+  their challenges or problems: that is step 2 of part C and comes only after a reply.
+  The operator's sent note to a nuclear supply-chain director, whose 2024 panel covered
+  readiness for AI: "Nuclear is new territory for me. Is AI getting much use in nuclear
+  supply chain yet?"
 
 **His voice.** Measured, plain, earnest, a little formal. No quips, no teasing, no
 exaggeration. He opens "Hi [first name]," and signs "Best, Joe" or "Joe". From his own
@@ -208,7 +241,7 @@ in the evidence since (a post, a talk, an article, a launch, a move). Write a fr
 opener on that new thing, as if the earlier message did not exist; they can see it in
 the thread anyway.
 
-- The shape, in his voice as in B: name the new thing, move it half a step further,
+- The shape, in his voice as in B: name the new thing, say what in it interests him,
   and ask a question only if it passes B's test. Under 40 words.
 - The new thing must be dated after his last message. If the evidence has nothing that
   recent, say so in NOTES and draft nothing.

@@ -1962,7 +1962,10 @@ export function goneQuiet(db, today = localDate()) {
   const yes = db.prepare(`
     SELECT x.person_id, r.responded_at, r.outcome, x.id AS outreach_id
       FROM responses r JOIN outreach x ON x.id = r.outreach_id
-     WHERE r.sentiment IN ('positive', 'neutral') AND x.seeded = 0
+     -- POSITIVE ONLY (2026-12-21). A neutral reply ("I'll keep you in mind", an
+     -- acknowledgement, a misrouted answer) closed the exchange, and its row
+     -- asked for a nudge that would only be chasing.
+     WHERE r.sentiment = 'positive' AND x.seeded = 0
      ORDER BY r.responded_at DESC, r.id DESC`).all();
   const latest = new Map();
   for (const y of yes) if (!latest.has(y.person_id)) latest.set(y.person_id, y);

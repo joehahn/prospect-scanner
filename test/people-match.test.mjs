@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { nameParts, pageNames, samePersonOnFile, titlesAgree } from '../src/people-match.mjs';
+import { nameParts, pageNames, samePersonOnFile, titlesAgree, splitNames } from '../src/people-match.mjs';
 
 const db = new Database(':memory:');
 db.exec('CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT, title TEXT, org_id TEXT)');
@@ -81,4 +81,14 @@ test('an intake files a variant under the id already on file', async () => {
   assert.equal(personIdAt(db, 'acme', 'Ron Roe', 'ron_roe'), 'ronald_roe');
   assert.equal(personIdAt(db, 'other', 'Ron Roe', 'ron_roe'), 'ron_roe');
   assert.equal(personIdAt(db, 'acme', 'Bill Roe', 'bill_roe'), 'bill_roe');
+});
+
+test('a byline of several authors is several people; a name with credentials is one', () => {
+  assert.deepEqual(splitNames('Harold Ostrander, Wendy Pell, Esq., and Ravi Quill'), ['Harold Ostrander', 'Wendy Pell', 'Ravi Quill']);
+  assert.deepEqual(splitNames('Ann B. Corwin, Dee M. Lark, Sol Venn'), ['Ann B. Corwin', 'Dee M. Lark', 'Sol Venn']);
+  assert.deepEqual(splitNames('Tom Arbel and Kit Rowe'), ['Tom Arbel', 'Kit Rowe']);
+  for (const one of ['Earl Q. Vance, III', 'Hal Ostrander, Jr.', 'Pat Lin, CFP ® , AEP ® , CTFA',
+    'Lee Ward, LLB, Dip LP', 'Nia Holt, LTG (ret), MD', 'Ward and Smith', 'Jo Ramm']) {
+    assert.deepEqual(splitNames(one), [one], one);
+  }
 });

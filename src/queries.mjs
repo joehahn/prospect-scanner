@@ -37,7 +37,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, startRun, finishRun, slugify } from './db.mjs';
-import { personIdAt, isPlaceholderName } from './people-match.mjs';
+import { personIdAt, isPlaceholderName, splitNames } from './people-match.mjs';
 import { orgIdFor } from './org-match.mjs';
 import { loadConfig, triggerWeight } from './config.mjs';
 import { loadTargeting } from './targeting.mjs';
@@ -495,22 +495,28 @@ function saveFinds(db, cfg, finds, findOrg) {
     db.prepare(`INSERT OR IGNORE INTO orgs (id, name, first_seen, source, seeded) VALUES (?, ?, ?, ?, 0)`)
       .run(orgId, h.organisation, day, `intake search: ${h.query}`);
     const date = /^\d{4}-\d{2}-\d{2}/.test(h.date ?? '') ? h.date.slice(0, 10) : null;
-    let personId = null;
-    if (h.person?.trim() && /\s/.test(h.person.trim()) && !isPlaceholderName(h.person)) {
-      personId = slugify(h.person);
-      const other = db.prepare('SELECT org_id FROM people WHERE id = ?').get(personId);
+    // One card per person: a byline of several authors is several people
+    // (splitNames), each given the find, the first on the plain claim and each
+    // co-author on a copy naming them, since a claim is stored once per firm.
+    const personIds = [];
+    for (const name of splitNames(h.person)) {
+      if (!/\s/.test(name) || isPlaceholderName(name)) continue;
+      const pid = slugify(name);
+      const other = db.prepare('SELECT org_id FROM people WHERE id = ?').get(pid);
       if (!other) {
         db.prepare(`INSERT INTO people (id, org_id, name, notes) VALUES (?, ?, ?, ?)`)
-          .run(personId, orgId, h.person.trim(), `Named in a search find, ${date ?? 'undated'}: ${h.url}`);
-      } else if (other.org_id !== orgId) personId = null;
+          .run(pid, orgId, name, `Named in a search find, ${date ?? 'undated'}: ${h.url}`);
+      } else if (other.org_id !== orgId) continue;
+      personIds.push({ pid, name });
     }
-    const ev = db.prepare(`INSERT INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance)
+    const claim = h.said?.trim()
+      ? `${h.organisation}: ${h.said.trim()}${date ? ` (${date})` : ''}`
+      : `${h.organisation}: ${h.event}${h.person ? ` (${h.person})` : ''}${date ? ` (${date})` : ''}`;
+    const insEv = db.prepare(`INSERT INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance)
         VALUES (?, ?, 'news_event', ?, ?, ?, 'retrieved')
-        ON CONFLICT(org_id, kind, source_url, claim) DO UPDATE SET retrieved_at = excluded.retrieved_at RETURNING id`)
-      .get(orgId, personId, h.said?.trim()
-        ? `${h.organisation}: ${h.said.trim()}${date ? ` (${date})` : ''}`
-        : `${h.organisation}: ${h.event}${h.person ? ` (${h.person})` : ''}${date ? ` (${date})` : ''}`,
-        h.url, stamp);
+        ON CONFLICT(org_id, kind, source_url, claim) DO UPDATE SET retrieved_at = excluded.retrieved_at RETURNING id`);
+    const ev = insEv.get(orgId, personIds[0]?.pid ?? null, claim, h.url, stamp);
+    for (const { pid, name } of personIds.slice(1)) insEv.get(orgId, pid, `${claim} Co-author: ${name}.`, h.url, stamp);
     savePeople(db, orgId, h, date, stamp);
     const eventId = String(h.event).replace(/\s+/g, '_');
     // AN EVENT AN OFFER IS ARGUED FOR IS A SIGNAL TOO (2026-12-15). Events written
