@@ -3046,6 +3046,7 @@ const noCardLink = (p) => `<a class="cardlink" href="#" data-nocard="1" data-car
 const WRITE_LIST = 10;
 const WRITE_PASTED_DAYS = 7;
 const WRITE_REJUDGED_DAYS = 14;
+const LIVE_DAYS = 60;
 function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'write_queue'`).get()) return '';
   const mine = db.prepare(`SELECT q.person_id FROM write_queue q
@@ -3064,6 +3065,16 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   // A HOLD KEEPS A NAME OFF (2026-12-08): an email agreed for after a meeting
   // went out a week early because the name was on this list the day before.
   const heldNow = new Set(db.prepare(`SELECT person_id FROM hold WHERE release_after > date('now', 'localtime')`).pluck().all());
+  // A LIVE CONVERSATION AT THE FIRM KEEPS ITS COLLEAGUES OFF (2026-12-22, the
+  // operator, of a colleague he had just met on a call a contact set up: "folks
+  // like him should not land on my to write list"). The note to the contact went
+  // to the contact's card, so the colleague looked never written to and came up
+  // for a cold first note. While a send at the firm has had a positive reply in
+  // the last LIVE_DAYS, that conversation is the way in; his own picks still show.
+  // Silence at a firm is no reason to skip anyone; this is about a yes.
+  const liveFirms = new Set(db.prepare(`SELECT DISTINCT o.org_id FROM responses r JOIN outreach o ON o.id = r.outreach_id
+      WHERE r.sentiment = 'positive' AND r.responded_at >= date('now', 'localtime', ?)`).pluck().all(`-${LIVE_DAYS} days`));
+  for (const c of cardOf.values()) if (liveFirms.has(c.p.org_id)) heldNow.add(c.p.person_id);
   const pool = [...cardOf.values()].filter((c) => c.rating >= 3 && !heldNow.has(c.p.person_id)
       && (pasted.has(c.p.person_id) || (emailOnly(c.p) && worked.has(c.p.person_id)))
       && !written.has(c.p.person_id) && !mine.includes(c.p.person_id) && !decidedAgainst(c))
