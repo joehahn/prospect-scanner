@@ -21,6 +21,7 @@
 //
 // Usage:
 //   npm run review -- [--days 60] [--models a,b] [--packet-only] [--focus discovery]
+//   npm run review -- --focus segment --segment <industry id> [--packet-only]
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -31,10 +32,12 @@ import { complete, promptBody } from './models.mjs';
 import { ratingOf } from './measures.mjs';
 import { heading, dim } from './report.mjs';
 import { localDate } from './dates.mjs';
+import { sends, requestCalls, personTargets, MATURE_DAYS, ACCEPT_DAYS } from './outcomes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/outside-review.md';
 const PROMPT_DISCOVERY = 'prompts/outside-review-discovery.md';
+const PROMPT_SEGMENT = 'prompts/outside-review-segment.md';
 
 function arg(name, dflt) {
   const i = process.argv.indexOf(`--${name}`);
@@ -157,13 +160,87 @@ function discoveryNumbers(db) {
   ].join('\n');
 }
 
+// ONE INDUSTRY (--focus segment, 2026-12-21). The operator asked how his own
+// mix of skills and experience could widen the funnel into one industry that
+// was accepting but never reaching a call. The packet carries who he is (his
+// config), the targets and offers, the judge's prompt, and that industry's
+// record against every other: requests, accepts, replies, calls; every send
+// into it as sent with what came back; and what the judge made of the people
+// it found there.
+function segmentNumbers(db, segment) {
+  const table = (rs) => (rs.length ? [Object.keys(rs[0]).join(' | '), ...rs.map((r) => Object.values(r).join(' | '))].join('\n') : '(none)');
+  const rows = sends(db);
+  const tOf = personTargets(db);
+  const calls = new Set(requestCalls(rows).filter((r) => r.call).map((r) => r.person_id));
+  const first = new Map();
+  for (const r of rows) if (r.person_id && !first.has(r.person_id)) first.set(r.person_id, r);
+  const people = [...first.values()].filter((r) => r.channel === 'linkedin_connect_note' && r.acceptMature && !r.bounced);
+  const everPositive = new Set(rows.filter((r) => r.positive).map((r) => r.person_id));
+  const tally = (keyOf, list) => {
+    const by = new Map();
+    for (const r of list) {
+      const k = keyOf(r) ?? '(none)';
+      const g = by.get(k) ?? { group: k, requests: 0, accepted: 0, positive_reply: 0, call: 0 };
+      g.requests++; if (r.accepted) g.accepted++; if (everPositive.has(r.person_id)) g.positive_reply++; if (calls.has(r.person_id)) g.call++;
+      by.set(k, g);
+    }
+    return [...by.values()].sort((a, b) => b.requests - a.requests)
+      .map((g) => ({ ...g, accept_rate: `${Math.round(100 * g.accepted / g.requests)}%` }));
+  };
+  const inSeg = people.filter((r) => r.segment === segment);
+  const segSends = rows.filter((r) => r.segment === segment);
+  const sendText = db.prepare('SELECT message_text FROM outreach WHERE id = ?');
+  const judgedIn = db.prepare(`SELECT p.title, g.name org, j.compelling, j.target, j.reason FROM judgments j
+      JOIN (SELECT person_id, MAX(id) mid FROM judgments GROUP BY person_id) m ON m.mid = j.id
+      JOIN people p ON p.id = j.person_id JOIN orgs g ON g.id = p.org_id WHERE g.segment = ?`).all(segment);
+  const byRating = {};
+  for (const j of judgedIn) byRating[j.compelling ?? '?'] = (byRating[j.compelling ?? '?'] ?? 0) + 1;
+  const sample = (list, n) => list.filter((_, i) => i % Math.max(1, Math.floor(list.length / n)) === 0).slice(0, n);
+  const positives = rows.filter((r) => r.positive && r.reply_note)
+    .map((r) => `- ${r.title ?? '?'} at ${r.org_name ?? '?'} (${r.segment ?? '?'}), first touch ${first.get(r.person_id)?.channel ?? '?'}: ${r.reply_note}${calls.has(r.person_id) ? ' [CALL]' : ''}`);
+  return [
+    `### Connection requests at least ${ACCEPT_DAYS} days old, by industry (one row per person, by their first send; a reply or call on any later send counts)`,
+    table(tally((r) => r.segment, people)),
+    `\n### The same for ${segment}, by the target the judge filed the person under`,
+    table(tally((r) => tOf.get(r.person_id)?.target, inSeg)),
+    `\n### The same for ${segment}, by function`,
+    table(tally((r) => r.func, inSeg)),
+    `\n### The same for ${segment}, by level`,
+    table(tally((r) => r.level, inSeg)),
+    '\n### Every positive reply on record, all industries ([CALL] = led to a call or meeting)',
+    positives.join('\n') || '(none)',
+    `\n### People judged at ${segment} firms (${judgedIn.length}), by latest rating`,
+    table(Object.entries(byRating).sort().map(([rating, people]) => ({ rating, people }))),
+    `\n### A sample of the judge's reasons at ${segment} firms, rated 4 or 5`,
+    sample(judgedIn.filter((j) => j.compelling >= 4), 25).map((j) => `- ${j.compelling}: ${j.title} at ${j.org} [${j.target ?? 'no target'}]: ${j.reason}`).join('\n') || '(none)',
+    `\n### A sample of the judge's reasons at ${segment} firms, rated 1 or 2`,
+    sample(judgedIn.filter((j) => j.compelling <= 2), 40).map((j) => `- ${j.compelling}: ${j.title} at ${j.org} [${j.target ?? 'no target'}]: ${j.reason}`).join('\n') || '(none)',
+    `\n### Every send into ${segment}, newest first, as sent and what came back (sends under ${MATURE_DAYS} days old may not have an answer yet)`,
+    segSends.slice().reverse().map((r) => [`#### ${r.sent_at.slice(0, 10)} · ${r.channel} · ${r.title ?? '?'} at ${r.org_name ?? '?'}`,
+      `Target: ${tOf.get(r.person_id)?.target ?? '(none)'} · rating when sent: ${r.rating ?? '?'} · ${r.bounced ? 'bounced' : r.accepted ? 'accepted' : r.channel === 'linkedin_connect_note' ? 'not accepted' : ''}${r.reply_note ? ` · reply: ${r.reply_note}` : ''}`,
+      sendText.get(r.id)?.message_text ?? '(text not recorded)'].join('\n')).join('\n\n'),
+  ].join('\n');
+}
+
 const DRAFTING = /\/(draft|grade|comment|followup|revise|voice|note|investor|outside-review)/;
 
-function packet(db, days, focus = null) {
+function packet(db, days, focus = null, segment = null) {
   const since = localDate(new Date(Date.now() - days * 864e5));
   const docs = ['README.md', ...files('docs', '.md').filter((f) => !f.includes('/private/') && !f.includes('/writeups/'))];
   const prompts = files('prompts', '.md').filter((f) => !f.endsWith('.example.md') && !f.includes('outside-review')
     && (focus !== 'discovery' || !DRAFTING.test(f)));
+  if (focus === 'segment') {
+    if (!segment) throw new Error('--focus segment needs --segment <industry id>');
+    const config = ['config/me.yml', 'config/business.yml', 'config/offers.yml', 'config/segments.yml'].filter((f) => existsSync(resolve(ROOT, f)));
+    const part = (title, list, body) => `\n\n# ${title}\n\n${list.map((f) => `## ${f}\n\n${body(f)}`).join('\n\n')}`;
+    return scrub([
+      `# Packet for an outside review of one industry: ${segment}, ${localDate()}`,
+      part('How the system works', ['docs/how-it-works.md'].filter((f) => existsSync(resolve(ROOT, f))), read),
+      part('The operator, targets, offers and industries (his own config)', config, read),
+      part('The judge\'s prompt', ['prompts/judge.md'], read),
+      `\n\n# Numbers\n\n${segmentNumbers(db, segment)}`,
+    ].join(''));
+  }
   if (focus === 'discovery') {
     const config = files('config', '.yml').filter((f) => !f.endsWith('.example.yml') && !f.endsWith('sectors.yml'));
     const part = (title, list, body) => `\n\n# ${title}\n\n${list.map((f) => `## ${f}\n\n${body(f)}`).join('\n\n')}`;
@@ -198,9 +275,10 @@ async function main() {
   const models = String(arg('models', (cfg.models.reviewers ?? []).join(','))).split(',').filter(Boolean);
   const db = openDb();
   const focus = arg('focus', null);
-  const prompt = focus === 'discovery' ? PROMPT_DISCOVERY : PROMPT;
-  const text = packet(db, days, focus);
-  const stamp = `${localDate()}${focus ? `-${focus}` : ''}`;
+  const segment = arg('segment', null);
+  const prompt = focus === 'discovery' ? PROMPT_DISCOVERY : focus === 'segment' ? PROMPT_SEGMENT : PROMPT;
+  const text = packet(db, days, focus, segment);
+  const stamp = `${localDate()}${focus === 'segment' ? `-${segment}` : focus ? `-${focus}` : ''}`;
   const dir = resolve(ROOT, 'data/reviews');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${stamp}-packet.md`), text);

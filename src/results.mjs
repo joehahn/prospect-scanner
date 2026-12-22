@@ -10,7 +10,7 @@
 // UNSEEN_RETIRE days is retired, and one click brings a retired one back. A
 // new panel stays on top for its first NEW_DAYS days so it gets a fair look.
 
-import { sends, rates, matureRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
+import { sends, rates, matureRequests, requestCalls, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
 
 export const NEW_DAYS = 14;
 export const UNSEEN_FOLD = 30;
@@ -54,6 +54,9 @@ export const BRIEFS = [
   // Added 2026-12-04 (the operator: "should db include scatterplot of accepts
   // vs cards?" ... "yes"): one chart for what took Figure 5 read against the
   // accepts-by-target chart.
+  // Added 2026-12-21 (the operator: "in outbound can we add a chart showing %
+  // of CR that result in discover call versus target?").
+  ['targetcalls', 'Which targets turn connection requests into discovery calls?', 'Which targets reach a conversation worth having, not just an accept.'],
   ['targetfit', 'Which targets get few cards but accept well, or many cards but accept poorly?', 'Which targets to widen or trim.'],
 ];
 
@@ -68,7 +71,7 @@ export const BRIEFS = [
 // ones, and is not pinned on top as new. A panel not listed keeps the old
 // rules: a new one on top for its fair look, the rest below, by views.
 // Same day: "move 2 below 5" (cards against accepts, below accepts by target).
-export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetfit', 'weekly', 'work',
+export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetcalls', 'targetfit', 'weekly', 'work',
   'segments', 'offers', 'roles', 'levels', 'replies'],
   // 2026-12-08, the operator: "move fig 6 above 5" (cards by region above routes).
   // 2026-12-11: "move figs 1,2 below 5" (paste shift and cards against accepts).
@@ -427,6 +430,21 @@ ${src.map((r) => `<tr><td>${esc(r.route)}</td><td class="num">${r.found}</td><td
       height: 60 + 34 * tg.length,
     };
     scripts.push(`rateDots('c-targets', ${J(tg)}, ${overall}, 'accepted');`);
+
+    // Discovery calls by target (2026-12-21): of the people a connection request
+    // started with, how many reached a call on any later send. Calls are few, so
+    // most targets fold into Other and the bars are wide.
+    const rc = requestCalls(rows);
+    const callAll = rc.length ? rc.filter((r) => r.call).length / rc.length : null;
+    const tcl = byRate(rates(rc, (r) => tOf.get(r.person_id)?.target ?? null, (r) => r.call, { label: (k) => targetLabel(k) }))
+      .map((g) => ({ ...g, group: g.label === 'Other' ? 2 : sit(g.key) ? 1 : 0, ...(g.label === 'Other' ? { color: 5 } : {}) }))
+      .sort((a, b) => a.group - b.group || b.rate - a.rate);
+    panels.targetcalls = {
+      title: 'Connection requests that led to a discovery call, by target',
+      caption: `People whose first contact was a connection request at least ${ACCEPT_DAYS} days old, by the target the judge filed them under, and the share who later set, held or were offered a call or meeting (from the replies recorded). Blue is a buyer target, orange a situation target. The dashed line is all of them: ${rc.filter((r) => r.call).length} calls from ${rc.length} requests${callAll == null ? '' : `, ${(100 * callAll).toFixed(1)}%`}. Targets with under ${MIN_GROUP} requests fold into Other. Bars show where the true rate likely lies (90% range); with this few calls they are wide.`,
+      height: 60 + 34 * tcl.length,
+    };
+    scripts.push(`rateDots('c-targetcalls', ${J(tcl)}, ${callAll}, 'led to a call');`);
 
     // Cards against accepts, one dot per target (2026-12-04). Every target with
     // a request (the operator: "go ahead and add targets under 15"); one with

@@ -3984,6 +3984,7 @@ function buildAll(db, cfg, targeting, only = null) {
   // the judge's recorded target wins for a person it has judged. Theses no
   // target replaces get no page and no chip.
   d.tgt = targetsOfPeople(db, loadBusiness(cfg, targeting));
+  d.retiredTargets = loadBusiness(cfg, targeting).retired_targets ?? [];
   // Offers: each business.yml offer names the old ids it `replaces:`, so a send
   // or a card filed under a merged id counts toward the offer it became.
   const bizOffers = loadBusiness(cfg, targeting).offers ?? [];
@@ -4109,6 +4110,7 @@ function buildAll(db, cfg, targeting, only = null) {
       ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener">site</a>` : ''}</p>${d.ownerLine(orgId)}`;
   };
   const sectors = d.tgt.targets;
+  const retiredTargets = d.retiredTargets ?? [];
   const pitches = (cfg.buyers ?? []).filter((p) => !OFF_MENU_P.has(p.status ?? 'live'));
 
   // CHIP ORDER IS A JUDGMENT, SO IT LIVES IN CONFIG. The columns walked
@@ -4340,8 +4342,10 @@ function buildAll(db, cfg, targeting, only = null) {
   for (const [page, side, title] of [['discovery', 'inbound', 'Inbound'], ['results', 'outbound', 'Outbound']]) {
     const r = resultsPage(db, { server: SERVER, side, topGoal: cfg.daily_goals?.top_prospects ?? null, sendGoal: cfg.daily_goals?.notes_sent ?? null,
       offerLabel: (id) => (cfg.packages ?? []).find((x) => x.id === id)?.label ?? String(id).replace(/_/g, ' '),
-      targetLabel: (name) => sectors.find((v) => v.name === name)?.label ?? name,
-      targetKind: (name) => sectors.find((v) => v.name === name)?.kind ?? null,
+      // A retired target still names people filed under it, so its short label
+      // comes from the retired list too (2026-12-21: the full name was showing).
+      targetLabel: (name) => [...sectors, ...retiredTargets].find((v) => v.name === name)?.label ?? name,
+      targetKind: (name) => [...sectors, ...retiredTargets].find((v) => v.name === name)?.kind ?? null,
       regionOf: (p) => regionOf(p, cfg), regionLabel: (k) => regionLabel(k, cfg) });
     write(pageOf(page), title, r.html, r.script);
   }

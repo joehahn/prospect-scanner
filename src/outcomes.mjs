@@ -97,6 +97,9 @@ const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toLocaleDateString(
  * One row per send (seeded history left out): channel, offer, segment, role,
  * the judge's rating when it went, and what came back.
  */
+const CALL_RE = /\b(call|meeting)\b/i;
+const NOT_YET_RE = /check back/i;
+
 export function sends(db) {
   const rows = db.prepare(`SELECT o.id, o.channel, o.sent_at, o.status, o.service_pitched, o.warm, o.person_id, o.org_id,
       p.name, p.title, g.name AS org_name, g.segment
@@ -142,6 +145,10 @@ export function sends(db) {
       // twice was recorded as a negative response.
       replied: !bounced && (REPLIED_STATUS.has(o.status) || human.length > 0),
       positive: !bounced && (POSITIVE_STATUS.has(o.status) || human.some((r) => r.sentiment === 'positive')),
+      // A DISCOVERY CALL (2026-12-21, the operator: "% of CR that result in
+      // discover call"): a positive reply that set, offered, asked for or held a
+      // call or meeting. "Check back later to set up a call" is not one yet.
+      call: !bounced && human.some((r) => r.sentiment === 'positive' && CALL_RE.test(r.outcome ?? '') && !NOT_YET_RE.test(r.outcome ?? '')),
       replied_at: human[0]?.responded_at ?? null,
       reply_note: human[0]?.outcome ?? null,
       reply_sentiment: human[0]?.sentiment ?? (POSITIVE_STATUS.has(o.status) ? 'positive' : null),
@@ -327,6 +334,23 @@ export function paths(rows) {
   }
   return [...by.values()].sort((a, b) => b.people - a.people)
     .map((c) => ({ ...c, replyRange: wilson(c.replied, c.mature), acceptRange: wilson(c.accepted, c.mature) }));
+}
+
+/**
+ * People whose first send was a connection request old enough to judge, and
+ * whether any send to them reached a discovery call. One row per person.
+ */
+export function requestCalls(rows) {
+  const byPerson = new Map();
+  for (const r of rows) if (r.person_id) (byPerson.get(r.person_id) ?? byPerson.set(r.person_id, []).get(r.person_id)).push(r);
+  const out = [];
+  for (const [person_id, rs] of byPerson) {
+    rs.sort((a, b) => a.sent_at.localeCompare(b.sent_at) || a.id - b.id);
+    const first = rs[0];
+    if (first.channel !== 'linkedin_connect_note' || !first.acceptMature || first.bounced) continue;
+    out.push({ person_id, call: rs.some((r) => r.call) });
+  }
+  return out;
 }
 
 /** Monday of the week a date falls in, as YYYY-MM-DD. */
