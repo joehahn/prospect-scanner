@@ -31,6 +31,14 @@ A configurable prospect-discovery pipeline for small consulting firms, with a bu
   the address bar) and join the URL and page text on the clipboard for one paste
   onto a card. One profile per press, on his press; it makes no requests and
   reads nothing on its own. Nothing in the repo targets LinkedIn because of it.
+  *(Operator decisions 2026-12-24.)* A search index's copy of a LinkedIn page is
+  not a fetch: "using google or other crawlers to recover LI content or their
+  extract is allowed". A search may return LinkedIn post and article addresses
+  with their titles and snippets (`allowIndexedPosts` in `src/sources/tavily.mjs`,
+  posts and articles only; every other search still drops the host), and they
+  are stored `retrieved` like any search result. Nothing requests the address
+  itself. And a comment card may link straight to the post (his "yes" to cards
+  linking to posts), for him to click, like the profile link.
 - **Every factual claim in a dossier carries a source URL.** A claim without retrievable evidence is a defect, and the grader treats it as one.
 - **Every LLM call records model, tokens and cost** into the `runs` table. The cost study depends on it and cannot be retrofitted.
 - **Respect robots.txt and rate limits** on every source.

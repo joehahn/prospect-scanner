@@ -353,6 +353,36 @@ export function requestCalls(rows) {
   return out;
 }
 
+/**
+ * Connection requests after a public comment, against those without one
+ * (2026-12-24). One row per person whose first send was a connection request
+ * old enough to have an answer: whether the operator posted a comment on their
+ * post in the 30 days before it, whether it was accepted, whether they ever
+ * replied positively, and whether a call followed. Plus how many comments he
+ * posted and how many the poster answered.
+ */
+export function commentRequests(db, rows) {
+  const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'`).get();
+  const posted = has ? db.prepare(`SELECT person_id, substr(posted_at, 1, 10) day, replied FROM comments WHERE posted_at IS NOT NULL`).all() : [];
+  const byPerson = new Map();
+  for (const c of posted) (byPerson.get(c.person_id) ?? byPerson.set(c.person_id, []).get(c.person_id)).push(c.day);
+  const calls = new Set(requestCalls(rows).filter((r) => r.call).map((r) => r.person_id));
+  const positive = new Set(rows.filter((r) => r.positive).map((r) => r.person_id));
+  const first = new Map();
+  for (const r of [...rows].sort((a, b) => a.sent_at.localeCompare(b.sent_at) || a.id - b.id)) {
+    if (r.person_id && !first.has(r.person_id)) first.set(r.person_id, r);
+  }
+  const people = [];
+  for (const r of first.values()) {
+    if (r.channel !== 'linkedin_connect_note' || !r.acceptMature || r.bounced) continue;
+    const day = r.sent_at.slice(0, 10);
+    const from = new Date(new Date(`${day}T12:00:00`).getTime() - 30 * 864e5).toLocaleDateString('en-CA');
+    const commented = (byPerson.get(r.person_id) ?? []).some((d) => d <= day && d >= from);
+    people.push({ person_id: r.person_id, commented, accepted: !!r.accepted, positive: positive.has(r.person_id), call: calls.has(r.person_id) });
+  }
+  return { people, comments: posted.length, answered: posted.filter((c) => c.replied).length };
+}
+
 /** Monday of the week a date falls in, as YYYY-MM-DD. */
 export function weekOf(day) {
   const d = new Date(`${day}T12:00:00`);

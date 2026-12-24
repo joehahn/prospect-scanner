@@ -53,6 +53,11 @@ const onHost = (url, hosts) => {
   catch { return false; }
 };
 
+/** A post or article address on a forbidden host, which a search index may describe. */
+export const isIndexedPost = (url) => {
+  try { return /^\/(posts|pulse)\//.test(new URL(url).pathname); } catch { return false; }
+};
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function pace() {
@@ -87,7 +92,7 @@ export function publishedOn(result) {
  */
 export async function searchNews(query, {
   sinceDate = null, maxResults = 6, includeDomains = null, excludeDomains = null,
-  topic = 'news', requireDate = true,
+  topic = 'news', requireDate = true, allowIndexedPosts = false,
 } = {}) {
   const key = process.env.TAVILY_API_KEY;
   if (!key) return { results: [], error: 'no TAVILY_API_KEY in .env' };
@@ -111,8 +116,13 @@ export async function searchNews(query, {
   // Sent as belt-and-braces only; the client-side filter below is what is trusted.
   if (sinceDate) body.start_date = String(sinceDate).slice(0, 10);
   if (includeDomains?.length) body.include_domains = includeDomains;
+  // A SEARCH INDEX'S COPY OF A POST IS NOT A FETCH (operator, 2026-12-24:
+  // "using google or other crawlers to recover LI content or their extract is
+  // allowed"). Only a caller that asks, and only post and article addresses:
+  // the result's title and snippet are the search provider's, and nothing here
+  // requests the address itself. Every other caller keeps the filter.
   const hosts = await forbidden();
-  const exclude = [...new Set([...(excludeDomains ?? []), ...hosts])];
+  const exclude = [...new Set([...(excludeDomains ?? []), ...(allowIndexedPosts ? [] : hosts)])];
   if (exclude.length) body.exclude_domains = exclude;
 
   let raw = null;
@@ -150,7 +160,7 @@ export async function searchNews(query, {
   let undated = 0;
   const dated = [];
   for (const r of raw) {
-    if (onHost(r.url, hosts)) continue;
+    if (onHost(r.url, hosts) && !(allowIndexedPosts && isIndexedPost(r.url))) continue;
     const on = publishedOn(r);
     // A JOB POSTING CARRIES NO PUBLICATION DATE, and dropping undateable
     // results is right for every caller but that one. The drop is the whole

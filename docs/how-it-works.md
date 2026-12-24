@@ -141,7 +141,7 @@ has no use for dimmed.
   weeks, or someone rarely on LinkedIn with no address), paced to last the month.
   Someone rarely on LinkedIn is otherwise asked for a real address; a guessed address
   is marked as a guess. Addresses have a copy button; channels tried are skipped, and an
-  unaccepted request is not chased.
+  unaccepted request is not chased, except by a public comment on a new post of theirs.
 - **A profile search link** the operator clicks, and a box to paste what they read.
 - **The operator's call:** *Write first*, *Would write* or *Wouldn't*, with a reason.
 - **The note:** latest draft, channel and recipient, a character count where the channel

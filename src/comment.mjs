@@ -534,6 +534,26 @@ async function postOne(db, args) {
   console.log(`${person.name}: ${r.worthy ? 'worth a comment' : 'not worth a comment'} -- ${String(r.worthy ? r.summary : r.why).slice(0, 200)}`);
 }
 
+/**
+ * THE CHECK AND DRAFTS FOR ONE POST ALREADY FILED AS EVIDENCE (2026-12-24), for
+ * src/post-watch.mjs: a post a search index holds, its title and excerpt only.
+ */
+export async function draftForPost(db, person, paste) {
+  const cfg = await loadConfig();
+  const business = loadBusiness(cfg);
+  const ctx = {
+    model: cfg.models.draft ?? cfg.models.default,
+    prompt: promptBody(PROMPT_FILE),
+    brief: operatorBrief(cfg, business),
+    examples: voiceExamples(db),
+    neverClaim: cfg.operator?.never_claim ?? business.you?.never_claim,
+  };
+  const runId = startRun(db, 'comment', { model: ctx.model, notes: 'indexed post' });
+  const r = await commentOne(db, runId, ctx, person, paste);
+  finishRun(db, runId, { cost_usd: r.cost, n_in: 1, n_out: r.worthy ? 1 : 0 });
+  return r;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const db = openDb();

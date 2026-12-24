@@ -2014,14 +2014,29 @@ ${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.ti
 // this channel works.
 const COMMENT_WINDOW_DAYS = COMMENT_WINDOW;
 
+// THE POST ITSELF, ONE CLICK AWAY (operator, 2026-12-24: cards may link straight
+// to a post). Only an address a search index gave us (src/post-watch.mjs) or
+// one he pasted; it opens in his browser, as him, and nothing here follows it.
+// A post found in an index carries its title and excerpt only, so the card says
+// to read the whole post before commenting.
+const POST_PATH = /^https:\/\/(www\.)?[a-z.]*\/(posts|pulse|feed\/update)\//i;
+function postLink(c) {
+  const u = String(c.post_url ?? '');
+  if (!POST_PATH.test(u)) return '';
+  const note = c.ev_kind === 'indexed_post'
+    ? ' <span class="dim">(found by web search: the draft saw only an excerpt, so read the whole post first)</span>' : '';
+  return ` <a class="search" href="${esc(u)}" target="linkedin" rel="noopener">open the post</a>${note}`;
+}
+
 function commentsPanel(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'").get()) return '';
   const since = localDate(new Date(Date.now() - COMMENT_WINDOW_DAYS * 86400000));
   const open = db.prepare(`
-    SELECT c.*, p.name, p.title, p.profile_url, g.name AS org_name,
+    SELECT c.*, p.name, p.title, p.profile_url, g.name AS org_name, e.kind AS ev_kind, e.source_url AS post_url,
            (SELECT j.compelling FROM judgments j WHERE j.person_id = c.person_id
              ORDER BY j.id DESC LIMIT 1) AS rating
       FROM comments c JOIN people p ON p.id = c.person_id JOIN orgs g ON g.id = p.org_id
+      LEFT JOIN evidence e ON e.id = c.evidence_id
      WHERE c.worthy = 1 AND c.posted_at IS NULL AND c.skipped_at IS NULL
        AND COALESCE(c.post_date, substr(c.created_at, 1, 10)) >= ?
        AND c.id = (SELECT MAX(id) FROM comments x WHERE x.person_id = c.person_id)
@@ -2083,7 +2098,8 @@ function commentsPanel(db) {
       <td>${esc(c.name)}<br><span class="dim">${esc(c.title ?? '')}</span><br>${esc(c.org_name)}<br>
         <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card in its own tab">their card</a><br>${
         searchLink(c.name, c.org_name, c.profile_url, c.title)}</td>
-      <td><p><b>The post</b>, starting &ldquo;${esc(String(c.post_excerpt ?? '').trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;<br>${esc(c.summary)}</p>
+      <td><p><b>The post</b>, starting &ldquo;${esc(String(c.post_excerpt ?? '').trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;${
+        postLink(c)}<br>${esc(c.summary)}</p>
         <p><b>Your comment</b> ${copyBtn(c.draft_a)}</p><div class="wrapped">${esc(c.draft_a)}</div>
         <p><b>Why this comment</b><br>${esc(c.draft_why || c.why)}</p>
         ${reviseForm(c)}

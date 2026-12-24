@@ -22,6 +22,8 @@
 // Usage:
 //   npm run review -- [--days 60] [--models a,b] [--packet-only] [--focus discovery]
 //   npm run review -- --focus segment --segment <industry id> [--packet-only]
+//   npm run review -- [--context <file>]   append the operator's own note (tests
+//                                          running and their read dates, goals)
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -33,6 +35,7 @@ import { ratingOf } from './measures.mjs';
 import { heading, dim } from './report.mjs';
 import { localDate } from './dates.mjs';
 import { sends, requestCalls, personTargets, MATURE_DAYS, ACCEPT_DAYS } from './outcomes.mjs';
+import { stages } from './funnel.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = 'prompts/outside-review.md';
@@ -109,7 +112,10 @@ function outreachHistory(db, since) {
       .replace(/^OFFER\s*\n-+\n.*\n/m, '').trim() : '(no draft on file)';
     return [`### Outreach #${r.id} · ${r.channel} · ${r.sent_at}`,
       `To: ${r.title ?? '?'} at ${r.org ?? '?'} (${r.kind ?? '?'}) · offer: ${r.service_pitched ?? '?'}`,
-      js.length ? `Judge's rating when sent: ${ratingOf(js)} of 5, target "${js[0].target ?? ''}": ${js[0].reason ?? ''}` : '',
+      // The reason from a run that gave the rating shown, as the cards do: the
+      // first run's reason could argue for a different number (2026-12-23 review).
+      js.length ? (() => { const rt = ratingOf(js); const j = js.find((x) => Number(x.compelling) === rt) ?? js[0];
+        return `Judge's rating when sent: ${rt} of 5, target "${j.target ?? ''}": ${j.reason ?? ''}`; })() : '',
       `Outcome: ${r.outcome ?? 'no response recorded'}`,
       r.subject ? `Subject: ${r.subject}` : '',
       `\nAs drafted:\n${draftNote}`,
@@ -222,6 +228,31 @@ function segmentNumbers(db, segment) {
   ].join('\n');
 }
 
+// BY SOURCE, THROUGH TO CALLS (2026-12-23). The year-end review asked which
+// sources to grow and which to drop; a source's card count says little until
+// its people accept, reply and reach a call. One row per source that first
+// found the person, rated 3+ when judged; accepts count only for requests old
+// enough to have an answer.
+function sourceFunnel(db) {
+  const table = (rs) => (rs.length ? [Object.keys(rs[0]).join(' | '), ...rs.map((r) => Object.values(r).join(' | '))].join('\n') : '(none)');
+  const calls = new Set(requestCalls(sends(db)).filter((r) => r.call).map((r) => r.person_id));
+  const old = localDate(new Date(Date.now() - ACCEPT_DAYS * 864e5));
+  // Accepts are read off connection requests only: an email has nothing to accept.
+  const crs = new Set(db.prepare(`SELECT DISTINCT person_id FROM outreach WHERE channel = 'linkedin_connect_note'`).pluck().all());
+  const by = new Map();
+  for (const p of stages(db)) {
+    if ((p.ratingThen ?? p.rating ?? 0) < 3 || !p.judged) continue;
+    const g = by.get(p.source) ?? { source: p.source, rated_3plus: 0, last_30_days: 0, sent: 0, requests_mature: 0, accepted: 0, replied: 0, call: 0 };
+    g.rated_3plus++; if (p.judged >= localDate(new Date(Date.now() - 30 * 864e5))) g.last_30_days++;
+    if (p.sent) { g.sent++; if (p.sent <= old && crs.has(p.id)) { g.requests_mature++; if (p.accepted) g.accepted++; } }
+    if (p.replied) g.replied++; if (calls.has(p.id)) g.call++;
+    by.set(p.source, g);
+  }
+  return [`### People rated 3+ when judged, by the source that first found them (accepted counts connection requests at least ${ACCEPT_DAYS} days old; call = a reply that led to a call or meeting)`,
+    table([...by.values()].sort((a, b) => b.rated_3plus - a.rated_3plus)
+      .map((g) => ({ ...g, accept_rate: g.requests_mature ? `${Math.round(100 * g.accepted / g.requests_mature)}%` : '-' })))].join('\n');
+}
+
 const DRAFTING = /\/(draft|grade|comment|followup|revise|voice|note|investor|outside-review)/;
 
 function packet(db, days, focus = null, segment = null) {
@@ -265,6 +296,7 @@ function packet(db, days, focus = null, segment = null) {
     part('Configuration (the operator\'s own)', config, read),
     part('Source files: header comments only', src, header),
     `\n\n# Numbers\n\n${numbers(db, since)}`,
+    `\n\n# Discovery numbers\n\n${sourceFunnel(db)}\n\n${discoveryNumbers(db)}`,
     `\n\n# Outreach since ${since}: as drafted, as sent, and what happened\n\n${outreachHistory(db, since)}`,
   ].join(''));
 }
@@ -277,7 +309,9 @@ async function main() {
   const focus = arg('focus', null);
   const segment = arg('segment', null);
   const prompt = focus === 'discovery' ? PROMPT_DISCOVERY : focus === 'segment' ? PROMPT_SEGMENT : PROMPT;
-  const text = packet(db, days, focus, segment);
+  const context = arg('context', null);
+  const text = packet(db, days, focus, segment)
+    + (context ? scrub(`\n\n# A note from the operator\n\n${readFileSync(resolve(process.cwd(), context), 'utf8')}`) : '');
   const stamp = `${localDate()}${focus === 'segment' ? `-${segment}` : focus ? `-${focus}` : ''}`;
   const dir = resolve(ROOT, 'data/reviews');
   mkdirSync(dir, { recursive: true });

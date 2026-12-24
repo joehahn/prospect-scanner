@@ -10,7 +10,7 @@
 // UNSEEN_RETIRE days is retired, and one click brings a retired one back. A
 // new panel stays on top for its first NEW_DAYS days so it gets a fair look.
 
-import { sends, rates, matureRequests, requestCalls, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
+import { sends, rates, matureRequests, requestCalls, commentRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
 
 export const NEW_DAYS = 14;
 export const UNSEEN_FOLD = 30;
@@ -57,6 +57,7 @@ export const BRIEFS = [
   // Added 2026-12-21 (the operator: "in outbound can we add a chart showing %
   // of CR that result in discover call versus target?").
   ['targetcalls', 'Which targets turn connection requests into discovery calls?', 'Which targets reach a conversation worth having, not just an accept.'],
+  ['comments', 'Does a public comment before a connection request lead to more accepts, replies and calls?', 'Whether the care spent on comments pays for itself.'],
   ['targetfit', 'Which targets get few cards but accept well, or many cards but accept poorly?', 'Which targets to widen or trim.'],
 ];
 
@@ -71,7 +72,7 @@ export const BRIEFS = [
 // ones, and is not pinned on top as new. A panel not listed keeps the old
 // rules: a new one on top for its fair look, the rest below, by views.
 // Same day: "move 2 below 5" (cards against accepts, below accepts by target).
-export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetcalls', 'targetfit', 'weekly', 'work',
+export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'targets', 'targetcalls', 'comments', 'targetfit', 'weekly', 'work',
   'segments', 'offers', 'roles', 'levels', 'replies'],
   // 2026-12-08, the operator: "move fig 6 above 5" (cards by region above routes).
   // 2026-12-11: "move figs 1,2 below 5" (paste shift and cards against accepts).
@@ -445,6 +446,23 @@ ${src.map((r) => `<tr><td>${esc(r.route)}</td><td class="num">${r.found}</td><td
       height: 60 + 34 * tcl.length,
     };
     scripts.push(`rateDots('c-targetcalls', ${J(tcl)}, ${callAll}, 'led to a call');`);
+
+    // Comments before a request (2026-12-24, the operator: "yes" to tracking
+    // what comments produce). "After a comment" rows are requests sent within
+    // 30 days after he commented on the person's post; "no comment" rows are the rest.
+    const cr = commentRequests(db, rows);
+    const withC = cr.people.filter((r) => r.commented);
+    const without = cr.people.filter((r) => !r.commented);
+    const row = (label, list, hit, group) => { const k = list.filter(hit).length;
+      return { label, n: list.length, k, rate: list.length ? k / list.length : 0, range: wilson(k, list.length), group }; };
+    const cm = [['Accepted', (r) => r.accepted], ['Replied yes', (r) => r.positive], ['Led to a call', (r) => r.call]]
+      .flatMap(([m, hit]) => [row(`${m}, after a comment`, withC, hit, 1), row(`${m}, no comment`, without, hit, 0)]);
+    panels.comments = {
+      title: 'Connection requests after a comment on their post, against those without',
+      caption: `People whose first contact was a connection request at least ${ACCEPT_DAYS} days old. "After a comment" means you had commented on their post in the 30 days before (${withC.length} people); "no comment" is everyone else (${without.length}). For each, the share who accepted, ever replied positively, and reached a call or meeting. ${cr.comments} comments posted so far, ${cr.answered} answered by the poster. Bars show where the true rate likely lies (90% range); with this few comments they are wide.`,
+      height: 60 + 34 * cm.length,
+    };
+    scripts.push(`rateDots('c-comments', ${J(cm)}, null, 'share of requests');`);
 
     // Cards against accepts, one dot per target (2026-12-04). Every target with
     // a request (the operator: "go ahead and add targets under 15"); one with

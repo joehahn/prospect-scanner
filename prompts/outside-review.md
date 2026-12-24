@@ -1,6 +1,13 @@
 # Outside review of the whole system
 
-**Version 2, 2026-11-12.**
+**Version 3, 2026-12-23.**
+
+*v3: at the year's end the operator asked for goals for the coming year that
+would widen the discovery funnel wisely, and for what should be fixed, removed
+or made cheaper. The packet now carries the discovery tables (each source's and
+target's record through to accepts, replies and calls), and may carry a note
+from the operator listing the tests already running and when each is read; a
+finding should not change a test before its read date.*
 
 *v2: the operator's two goals are stated first, and the review looks for gaps as
 well as faults: data sources discovery is missing, and what the notes fail to
@@ -73,13 +80,27 @@ section, a number, an outreach id):
 8. **Inconsistencies.** Places where docs, prompts, config and code disagree.
 9. **Drift.** Signs that frequent small revisions have made things worse or
    more tangled.
+10. **Goals for the coming year.** Set three to five goals that would widen the
+    discovery funnel wisely: more people who accept, reply and reach a call, not
+    more cards. For each: the number to aim for (per week or per month), the
+    sources, targets or industries to grow and those to shrink or drop, judged
+    by the packet's record by source and by target, and the first step.
+11. **Fix, remove or make cheaper.** What is broken, what costs money or the
+    operator's time for little return, and what could be removed outright:
+    searches that never find anyone, sources whose people do not accept, stages
+    whose output nobody uses. Leave the tests named in the operator's note alone
+    until their read dates, unless one is plainly broken.
 
-Write a report, at most about 3,500 words, in this form:
+Write a report, at most about 4,500 words, in this form:
 
 ## Top findings
 Up to 12, most important first, judged by their effect on the two goals. For each: what is wrong, the evidence, the
 change you propose, how to test it cheaply before adopting it, and the effect
 you expect.
+
+## Goals for the coming year
+Three to five, each with its number, what to grow and what to shrink, the
+evidence, and the first step.
 
 ## Missing data sources
 Each source discovery should add, most promising first: what it is, what it
