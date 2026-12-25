@@ -254,6 +254,8 @@ export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
   // built for them, so the list linked to a card that was not there (2026-12-10).
   for (const id of db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hold'`).get()
     ? db.prepare('SELECT person_id FROM hold WHERE release_after > ?').pluck().all(today) : []) onHold.add(id);
+  // Or found on a staff page with nothing of their own on file yet.
+  for (const id of waitingForReason(db)) onHold.add(id);
   for (const p of strongWritable(db)) {
     if (p.has_profile || held.has(p.person_id) || onHold.has(p.person_id) || firms.has(p.org_id) || (unclearOnly && !seatUnclear(p))) continue;
     const isAward = award.has(p.org_id);
@@ -265,6 +267,34 @@ export function pasteQueue(db, n = PASTE_LIST, { unclearOnly = false } = {}) {
   }
   // Private sector first; the award teams' few places follow.
   return out.sort((a, b) => a.award - b.award);
+}
+
+// WAITING FOR A REASON (operator, 2026-12-24: "yes, build it"). People found on
+// a firm's staff page got 179 connection requests by then: 15 accepted, no
+// reply ever, against 12 replies from 440 found on conference agendas. A staff
+// page gives a name and a seat with nothing happening in their work, so a note
+// has nothing real to open on. They are still found, judged and kept; they
+// stay off the paste and write lists until something dated of their own is on
+// file (a talk, a news item, a filing, a post, an article) from the last
+// REASON_DAYS. His own picks, paste asks and write verdicts pass regardless.
+// Read ~2027-02-05: do staff-page people written after an event get replies?
+export const REASON_DAYS = 180;
+export const REASON_KINDS = ['announcement', 'news_event', 'employer_change', 'leadership_change', 'regulatory_filing',
+  'public_utterance', 'article', 'board_seats', 'indexed_post', 'operator_post', 'operator_article', 'contract_award'];
+export function waitingForReason(db) {
+  const since = new Date(Date.now() - REASON_DAYS * 864e5).toISOString();
+  const hasTable = (t) => db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t);
+  return new Set(db.prepare(`
+    SELECT e.person_id FROM evidence e
+     WHERE e.person_id IS NOT NULL AND e.kind IN ('staff_listing', 'staff_bio')
+       AND e.id = (SELECT MIN(id) FROM evidence x WHERE x.person_id = e.person_id)
+       AND NOT EXISTS (SELECT 1 FROM evidence r WHERE r.person_id = e.person_id
+                        AND r.kind IN (${REASON_KINDS.map(() => '?').join(',')}) AND r.retrieved_at >= ?)
+       ${hasTable('comments') ? `AND NOT EXISTS (SELECT 1 FROM comments c WHERE c.person_id = e.person_id AND c.worthy = 1
+                        AND c.created_at >= ?)` : ''}
+       ${hasTable('paste_asks') ? 'AND NOT EXISTS (SELECT 1 FROM paste_asks a WHERE a.person_id = e.person_id)' : ''}
+       AND COALESCE((SELECT v.verdict FROM verdicts v WHERE v.person_id = e.person_id ORDER BY v.id DESC LIMIT 1), '') <> 'write'`)
+    .pluck().all(...REASON_KINDS, since, ...(hasTable('comments') ? [since] : [])));
 }
 
 // Where a person came from: the kind of the first retrieved evidence about them.

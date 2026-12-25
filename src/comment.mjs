@@ -435,7 +435,9 @@ export function posterOf(text) {
  * and the post then goes through the same comment check as any other. A no
  * files nothing and says why.
  */
-async function cardFromPost(db, cfg, text) {
+export async function cardFromPost(db, cfg, text, {
+  source = 'operator (feed post)', where = "the operator's feed", ask = 'from your feed', heading = 'as copied from his feed',
+} = {}) {
   const poster = posterOf(text);
   if (!poster.name) throw new Error('Could not read the author\'s name at the top of the post.');
   const business = loadBusiness(cfg);
@@ -446,13 +448,13 @@ async function cardFromPost(db, cfg, text) {
     model, maxTokens: 3000, schema: POSTER_SCHEMA, system: promptBody(POSTER_PROMPT),
     messages: [{ role: 'user', content: [
       operatorBrief(cfg, business), '', '## The kinds of people he is looking for', targets || '(none listed)', '',
-      '## The post, as copied from his feed', text.slice(0, 8000)].join('\n') }],
+      `## The post, ${heading}`, text.slice(0, 8000)].join('\n') }],
   });
   finishRun(db, runId, { cost_usd: res.cost_usd ?? 0, n_in: 1, n_out: res.data?.worth_card ? 1 : 0 });
   const d = res.data ?? {};
   if (!d.worth_card) return { person: null, why: d.why ?? '', name: d.name || poster.name };
   return { ...fileCard(db, { ...d, name: d.name || poster.name, title: d.title || poster.headline },
-    { degree: poster.degree, source: 'operator (feed post)', where: "the operator's feed", ask: 'from your feed' }), why: d.why };
+    { degree: poster.degree, source, where, ask }), why: d.why };
 }
 
 /**

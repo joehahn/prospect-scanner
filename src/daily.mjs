@@ -25,6 +25,10 @@
 //   4a2. plans    a public body's own published plan, read for the AI work it
 //                 will fund, for up to --plans bodies (default 0: off); quotes are
 //                 checked against the document, and anyone there is judged again
+//   4a3. posts    the past week's LinkedIn posts on each target's topic of the
+//                 day, from a web search index (npm run posts -- --topics): a
+//                 post by someone on a card gets a comment check; a new author
+//                 who fits gets a card (at most 5 a day). --no-posts skips it
 //   4b. draft     a first draft for the top --drafts people the judge rated 3+,
 //                 one per firm, so the morning starts with notes to edit, not
 //                 cards to draft from. Email where an address is confirmed,
@@ -382,6 +386,10 @@ if (researchN > 0) {
 // still runs it on a day it is wanted; plans.mjs is unchanged.
 const plansN = argN('--plans', 0);
 if (plansN > 0) run(`4a2. plans · up to ${plansN} public bodies`, ['plans', '--', '--limit', String(plansN)], BATCH ?? {});
+
+// 4a3. posts worth a comment, found by topic (operator, 2026-12-24: "yes, build
+// it"). Before this every such post turned up by accident in a profile paste.
+if (!process.argv.includes('--no-posts')) run('4a3. posts · one topic per target, past week', ['posts', '--', '--topics']);
 
 // 4b. first drafts for the strongest, so the operator edits rather than drafts.
 if (draftN > 0) {

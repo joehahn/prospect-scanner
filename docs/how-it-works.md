@@ -195,6 +195,15 @@ the never-claim screen, learned from past posted comments. **Worth a comment**, 
 Ready and main pages, lists them for a week; the operator comments by hand and records
 the outcome.
 
+Posts are also found on purpose. Each day one topic per target (`post_topics` in the
+business file, taken in turn) is searched in a web search index for the past week's
+LinkedIn posts; a post's address dates it. A post by someone on a card gets the same
+check and drafts. A new author's profile is looked up in the same index by the handle in
+the post's address, and a cheap check decides whether they are worth a card (at most five
+new cards a day, each asked for on To paste). Nothing requests a LinkedIn address: the
+index's title and excerpt are what is read, and the card links to the post for the
+operator to read in full before commenting.
+
 Every note proposes custom work where packaged software does not reach: the
 unstructured material around a team's systems and the routine calls made from it,
 drafted for a person to approve.
@@ -233,6 +242,7 @@ the routine ones.
 | Draft | `npm run draft` | the note, then a claim check and a grade | most capable |
 | Grade | `npm run grade` | a draft graded on six questions by a model other than the one that wrote it | grader |
 | Comment | `npm run comment` | on paste: two draft comments on the person's own post from the last week, when one is worth it | most capable |
+| Posts | `npm run posts -- --topics` | the past week's posts on each target's topic, from a search index; new authors who fit get a card | cheap + most capable |
 | Recheck | `npm run recheck` | stored events re-read against their source | cheap |
 | Replay | `npm run replay` | redraft recent sent notes with each example set, judged blind against what was sent; stores no draft | most capable + grader |
 | Describe | `npm run describe` | each firm in one plain sentence | cheap |

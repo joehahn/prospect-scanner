@@ -46,7 +46,7 @@ import { historyFor, classify } from './suppression.mjs';
 import { noteOnly, isDeclined } from './note-text.mjs';
 import { noteBody, retiredPhrases, retiredHits, seenTalkHits } from './checks.mjs';
 import { upcomingTalks } from './events.mjs';
-import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE } from './funnel.mjs';
+import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE, waitingForReason, REASON_DAYS } from './funnel.mjs';
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
 import { sends, matureRequests, ACCEPT_DAYS } from './outcomes.mjs';
@@ -3091,6 +3091,11 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
   const liveFirms = new Set(db.prepare(`SELECT DISTINCT o.org_id FROM responses r JOIN outreach o ON o.id = r.outreach_id
       WHERE r.sentiment = 'positive' AND r.responded_at >= date('now', 'localtime', ?)`).pluck().all(`-${LIVE_DAYS} days`));
   for (const c of cardOf.values()) if (liveFirms.has(c.p.org_id)) heldNow.add(c.p.person_id);
+  // FOUND ON A STAFF PAGE, NOTHING OF THEIR OWN YET (funnel.mjs waitingForReason,
+  // the operator's yes 2026-12-24): they wait for a dated event before a note.
+  const waiting = waitingForReason(db);
+  let nWaiting = 0;
+  for (const c of cardOf.values()) if (c.rating >= 3 && waiting.has(c.p.person_id) && !written.has(c.p.person_id)) { heldNow.add(c.p.person_id); nWaiting++; }
   const pool = [...cardOf.values()].filter((c) => c.rating >= 3 && !heldNow.has(c.p.person_id)
       && (pasted.has(c.p.person_id) || (emailOnly(c.p) && worked.has(c.p.person_id)))
       && !written.has(c.p.person_id) && !mine.includes(c.p.person_id) && !decidedAgainst(c))
@@ -3150,7 +3155,7 @@ function writePanel(db, cardOf, decidedAgainst = () => false, d = null) {
 <p class="lead">Your picks first, then the strongest rated 3+ whose profile you pasted in the last ${WRITE_PASTED_DAYS} days
 (or, with no LinkedIn profile, who has an address and was worked on then), not yet written to, one per firm, in the judge's order,
 with the channel your rules pick. Each card opens with its note box ready: click Draft. A name leaves once its send is recorded,
-or once you mark it Wouldn't.</p>
+or once you mark it Wouldn't.${nWaiting ? ` ${nWaiting} rated 3+ found on a firm's staff page are waiting for a reason: they join once a talk, news item, filing or post of their own from the last ${REASON_DAYS} days is on file. Pick one yourself to write anyway.` : ''}</p>
 <ol>${mine.map((id) => item(id, true)).join('')}${auto.map((id) => item(id, false)).join('')}</ol></section>`;
 }
 

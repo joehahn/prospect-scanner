@@ -35,7 +35,8 @@ A configurable prospect-discovery pipeline for small consulting firms, with a bu
   not a fetch: "using google or other crawlers to recover LI content or their
   extract is allowed". A search may return LinkedIn post and article addresses
   with their titles and snippets (`allowIndexedPosts` in `src/sources/tavily.mjs`,
-  posts and articles only; every other search still drops the host), and they
+  posts and articles, plus `allowIndexedProfiles` for the index's copy of a
+  post author's profile; every other search still drops the host), and they
   are stored `retrieved` like any search result. Nothing requests the address
   itself. And a comment card may link straight to the post (his "yes" to cards
   linking to posts), for him to click, like the profile link.
@@ -105,6 +106,12 @@ A configurable prospect-discovery pipeline for small consulting firms, with a bu
 ## Ranking
 
 **Ranking changes go through the operator's verdicts, not new rules.** *(Added 2026-09-25.)* Do not patch the ranker with another exemption, persona pattern or weight when it gets someone wrong. Fix the missing or wrong data at the gates, record the operator's call in `verdicts`, and let the Scoreboard (the judge against the baseline formula) decide.
+
+*(Operator decision 2026-12-24: "yes, build it".)* One list rule, not a rating
+change: people whose first evidence is a firm's staff page stay off the paste
+and write lists until something dated of their own is on file
+(`waitingForReason` in `src/funnel.mjs`). No rating moves; his picks, paste
+asks and write verdicts pass. Read ~2027-02-05.
 
 ## Tone for generated dossiers
 

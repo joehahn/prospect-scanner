@@ -49,13 +49,18 @@ async function forbidden() {
   return forbiddenHosts;
 }
 const onHost = (url, hosts) => {
-  try { const h = new URL(url).hostname; return hosts.some((x) => h === x || h.endsWith(`.${x}`)); }
+  try { const h = new globalThis.URL(url).hostname; return hosts.some((x) => h === x || h.endsWith(`.${x}`)); }
   catch { return false; }
 };
 
 /** A post or article address on a forbidden host, which a search index may describe. */
 export const isIndexedPost = (url) => {
-  try { return /^\/(posts|pulse)\//.test(new URL(url).pathname); } catch { return false; }
+  try { return /^\/(posts|pulse)\//.test(new globalThis.URL(url).pathname); } catch { return false; }
+};
+
+/** A profile address on a forbidden host: its index copy names a post's author (post-watch topic sweep). */
+export const isIndexedProfile = (url) => {
+  try { return /^\/in\//.test(new globalThis.URL(url).pathname); } catch { return false; }
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,7 +97,7 @@ export function publishedOn(result) {
  */
 export async function searchNews(query, {
   sinceDate = null, maxResults = 6, includeDomains = null, excludeDomains = null,
-  topic = 'news', requireDate = true, allowIndexedPosts = false,
+  topic = 'news', requireDate = true, allowIndexedPosts = false, allowIndexedProfiles = false, timeRange = null,
 } = {}) {
   const key = process.env.TAVILY_API_KEY;
   if (!key) return { results: [], error: 'no TAVILY_API_KEY in .env' };
@@ -116,13 +121,14 @@ export async function searchNews(query, {
   // Sent as belt-and-braces only; the client-side filter below is what is trusted.
   if (sinceDate) body.start_date = String(sinceDate).slice(0, 10);
   if (includeDomains?.length) body.include_domains = includeDomains;
+  if (timeRange) body.time_range = timeRange;   // day | week | month | year: the index's own recency filter
   // A SEARCH INDEX'S COPY OF A POST IS NOT A FETCH (operator, 2026-12-24:
   // "using google or other crawlers to recover LI content or their extract is
   // allowed"). Only a caller that asks, and only post and article addresses:
   // the result's title and snippet are the search provider's, and nothing here
   // requests the address itself. Every other caller keeps the filter.
   const hosts = await forbidden();
-  const exclude = [...new Set([...(excludeDomains ?? []), ...(allowIndexedPosts ? [] : hosts)])];
+  const exclude = [...new Set([...(excludeDomains ?? []), ...(allowIndexedPosts || allowIndexedProfiles ? [] : hosts)])];
   if (exclude.length) body.exclude_domains = exclude;
 
   let raw = null;
@@ -160,7 +166,8 @@ export async function searchNews(query, {
   let undated = 0;
   const dated = [];
   for (const r of raw) {
-    if (onHost(r.url, hosts) && !(allowIndexedPosts && isIndexedPost(r.url))) continue;
+    if (onHost(r.url, hosts) && !(allowIndexedPosts && isIndexedPost(r.url))
+        && !(allowIndexedProfiles && isIndexedProfile(r.url))) continue;
     const on = publishedOn(r);
     // A JOB POSTING CARRIES NO PUBLICATION DATE, and dropping undateable
     // results is right for every caller but that one. The drop is the whole

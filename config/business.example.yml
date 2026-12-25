@@ -116,6 +116,11 @@ targets:
     # above. It files no firm under the target; it only says a firm there is not
     # abroad. (`where.countries` on a target files every firm in those countries.)
     # reach: [US, Canada]
+    # optional: phrases people in this target post about. One a day, in turn, is
+    # searched for the past week's LinkedIn posts in a web search index
+    # (`npm run posts -- --topics`): a post by someone on a card gets a comment
+    # check, and a new author who fits gets a card.
+    post_topics: ["SOC 2 audit lessons startup", "first enterprise security questionnaire"]
     description: "A software company of 30 to 300 people that has just raised a round,
       signed its first enterprise customer, or been handed a security questionnaire it
       cannot answer, and has no one whose job security is."

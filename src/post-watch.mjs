@@ -112,6 +112,17 @@ export function due(db, { limit = DAILY_LIMIT, today = new Date() } = {}) {
   return out.slice(0, limit);
 }
 
+/** File one indexed post as evidence about its author; null when it is already on file. */
+export function filePost(db, person, x) {
+  const now = new Date().toISOString();
+  const body = `Activity\n\nFound in a web search index on ${now.slice(0, 10)}; the post's address dates it ${x.date}. `
+    + `This is the index's title and excerpt, not the whole post.\n\n${person.name} posted this on ${x.date}:\n${x.title}\n${x.snippet}`;
+  const ev = db.prepare(`INSERT OR IGNORE INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance, body)
+      VALUES (?, ?, 'indexed_post', ?, ?, ?, 'retrieved', ?)`)
+    .run(person.org_id, person.id, `A LinkedIn post by ${person.name} dated ${x.date}, as a search index holds it`, x.url, now, body);
+  return ev.changes ? { id: ev.lastInsertRowid, retrieved_at: now, body, date: x.date, url: x.url } : null;
+}
+
 /** Search one person; file any fresh post of theirs as evidence and run the comment check on it. */
 export async function searchOne(db, person, { draft = true, windowDays = WINDOW_DAYS } = {}) {
   ensureTable(db);
@@ -133,16 +144,7 @@ export async function searchOne(db, person, { draft = true, windowDays = WINDOW_
   const now = new Date().toISOString();
   db.prepare(`INSERT INTO post_searches (person_id, searched_at, results, theirs, fresh, error) VALUES (?, ?, ?, ?, ?, ?)`)
     .run(person.id, now, posts.length, theirs.length, fresh.length, r.error ?? null);
-  const filed = [];
-  for (const x of fresh) {
-    const body = `Activity\n\nFound in a web search index on ${now.slice(0, 10)}; the post's address dates it ${x.date}. `
-      + `This is the index's title and excerpt, not the whole post.\n\n${person.name} posted this on ${x.date}:\n${x.title}\n${x.snippet}`;
-    const ev = db.prepare(`INSERT OR IGNORE INTO evidence (org_id, person_id, kind, claim, source_url, retrieved_at, provenance, body)
-        VALUES (?, ?, 'indexed_post', ?, ?, ?, 'retrieved', ?)`)
-      .run(person.org_id, person.id, `A LinkedIn post by ${person.name} dated ${x.date}, as a search index holds it`, x.url, now, body);
-    if (!ev.changes) continue;
-    filed.push({ id: ev.lastInsertRowid, retrieved_at: now, body, date: x.date, url: x.url });
-  }
+  const filed = fresh.map((x) => filePost(db, person, x)).filter(Boolean);
   const checked = [];
   if (draft && filed.length) {
     // The newest is the one worth a comment; older ones stay on file as events.
@@ -151,12 +153,132 @@ export async function searchOne(db, person, { draft = true, windowDays = WINDOW_
   return { posts: posts.length, theirs: theirs.length, fresh: filed, checked, error: r.error ?? null };
 }
 
+// ---- the topic sweep -------------------------------------------------------
+//
+// THE WAY THAT WORKS (2026-12-24, measured): a search index finds a post by its
+// words, not its author's name. Name searches found 0 of 12 posts known from
+// pastes; 12 topic searches limited to the past week found 73 posts, all under
+// two weeks old. So each day one topic per target (its `post_topics` in the
+// business file, taken in turn) is searched for the past week's posts. A post
+// by someone on a card is filed and checked for a comment. A post by someone
+// new has its author's profile looked up in the same index (the post address
+// carries only their handle); the feed-poster check decides whether they are
+// worth a card, and a yes files the card, asks for their profile on To paste,
+// and checks the post for a comment. Capped per day, since each new card asks
+// for his attention.
+
+// 17 searches + 30 lookups is about 47 credits a day, ~1,400 a month: inside
+// the 1,500 the operator approved (2026-12-24).
+export const TOPIC_LIMITS = { lookups: 30, newCards: 5 };
+
+function ensureSeen(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS post_seen (
+    url     TEXT PRIMARY KEY,
+    seen_at TEXT NOT NULL,
+    topic   TEXT,
+    outcome TEXT NOT NULL        -- book | card | not_worth | no_profile | capped
+  )`);
+}
+
+/** The topic each target searches today: its list taken in turn, one a day. */
+export function todaysTopics(targets, day = new Date()) {
+  const n = Math.floor(day.getTime() / 864e5);
+  return targets.filter((t) => t.status !== 'retired' && Array.isArray(t.post_topics) && t.post_topics.length)
+    .map((t) => ({ target: t.name, topic: t.post_topics[n % t.post_topics.length] }));
+}
+
+/** The author's profile as the search index holds it, by the exact handle in their post's address. */
+export async function lookupProfile(handle) {
+  const r = await searchNews(`linkedin.com/in/${handle}`, { topic: 'general', requireDate: false,
+    includeDomains: ['linkedin.com'], allowIndexedPosts: true, allowIndexedProfiles: true, maxResults: 5 });
+  const hit = (r.results ?? []).find((x) => profileHandle(x.url) === handle);
+  if (!hit) return null;
+  const text = String(hit.snippet ?? '');
+  const name = text.match(/^#\s*([^\n#]+?)\s+Headline:/)?.[1]?.trim() ?? text.match(/^#\s*([^\n]+)/)?.[1]?.trim();
+  const headline = text.match(/Headline:\s*(.+?)(?:\s+Current role:|\s+Seniority:|\s+Location:|$)/)?.[1]?.trim() ?? '';
+  const role = text.match(/Current role:\s*(.+?)(?:\s+Seniority:|\s+Location:|$)/)?.[1]?.trim() ?? '';
+  // A copy that opens on LinkedIn's own button text ("View X's full profile") has no clean name.
+  if (!name || /^view\b/i.test(name) || /full profile/i.test(name)) return null;
+  return { name, headline: [headline, role && !headline.includes(role) ? `Current role: ${role}` : ''].filter(Boolean).join(' · '), url: hit.url };
+}
+
+export async function topicSweep(db, { limits = TOPIC_LIMITS, dry = false, log = console.log } = {}) {
+  ensureTable(db); ensureSeen(db);
+  const cfg = await loadConfig();
+  const { loadBusiness } = await import('./business.mjs');
+  const { cardFromPost } = await import('./comment.mjs');
+  const topics = todaysTopics(loadBusiness(cfg).targets ?? []);
+  const byHandle = new Map();
+  for (const p of db.prepare(`SELECT * FROM people WHERE profile_url IS NOT NULL`).all()) {
+    const h = profileHandle(p.profile_url); if (h) byHandle.set(decodeURIComponent(h), p);
+  }
+  const seen = db.prepare('SELECT 1 FROM post_seen WHERE url = ?');
+  const known = db.prepare('SELECT 1 FROM evidence WHERE source_url = ?');
+  const mark = db.prepare(`INSERT OR REPLACE INTO post_seen (url, seen_at, topic, outcome) VALUES (?, ?, ?, ?)`);
+  const cutoff = new Date(Date.now() - WINDOW_DAYS * 864e5).toISOString().slice(0, 10);
+  const tally = { searches: 0, posts: 0, fresh: 0, book: 0, lookups: 0, cards: 0, notWorth: 0, worthy: 0, cost: 0 };
+  for (const { target, topic } of topics) {
+    if (dry) { log(`  ${target}: "${topic}"`); continue; }
+    const r = await searchNews(topic, { topic: 'general', requireDate: false, includeDomains: ['linkedin.com'],
+      allowIndexedPosts: true, timeRange: 'week', maxResults: 20 });
+    tally.searches++;
+    for (const x of r.results ?? []) {
+      const h = postHandle(x.url); if (!h) continue;
+      tally.posts++;
+      const date = postDate(x.url);
+      if (!date || date < cutoff || seen.get(x.url) || known.get(x.url)) continue;
+      tally.fresh++;
+      const post = { ...x, date };
+      let person = byHandle.get(h);
+      let outcome = 'book';
+      if (!person) {
+        if (tally.lookups >= limits.lookups || tally.cards >= limits.newCards) { continue; }   // not marked: try again tomorrow
+        tally.lookups++;
+        const prof = await lookupProfile(h);
+        if (!prof) { mark.run(x.url, new Date().toISOString(), topic, 'no_profile'); continue; }
+        const same = db.prepare('SELECT * FROM people WHERE lower(name) = lower(?)').all(prof.name);
+        if (same.length === 1 && !same[0].profile_url) {
+          person = same[0];
+        } else {
+          const made = await cardFromPost(db, cfg, `${prof.name}\n${prof.headline}\n\n${x.title}\n${x.snippet}`, {
+            source: 'search index (topic post)', where: `a web search for posts on "${topic}"`,
+            ask: 'post found by search', heading: 'as a web search index holds it (title and excerpt only)' });
+          if (!made.person) { tally.notWorth++; mark.run(x.url, new Date().toISOString(), topic, 'not_worth'); log(dim(`  no      ${String(prof.name).padEnd(26)} ${String(made.why).slice(0, 80)}`)); continue; }
+          person = made.person; outcome = 'card'; tally.cards++;
+        }
+        if (!person.profile_url) db.prepare('UPDATE people SET profile_url = ? WHERE id = ?').run(prof.url, person.id);
+        person = db.prepare('SELECT * FROM people WHERE id = ?').get(person.id);
+        byHandle.set(h, person);
+      } else tally.book++;
+      mark.run(x.url, new Date().toISOString(), topic, outcome);
+      const already = db.prepare(`SELECT 1 FROM comments WHERE person_id = ? AND post_date IS NOT NULL
+          AND abs(julianday(post_date) - julianday(?)) <= 1`).get(person.id, date);
+      const filed = filePost(db, person, post);
+      if (!filed || already) continue;
+      const c = await draftForPost(db, person, filed);
+      tally.cost += c.cost ?? 0; if (c.worthy) tally.worthy++;
+      log(`  ${c.worthy ? bold('COMMENT') : 'post   '} ${String(person.name).padEnd(26)} ${dim(`${outcome === 'card' ? 'new card · ' : ''}${date} · ${String(c.worthy ? c.summary : c.why).slice(0, 70)}`)}`);
+    }
+  }
+  return tally;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const arg = (k) => { const i = argv.indexOf(`--${k}`); return i < 0 ? undefined : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); };
   const db = openDb();
   ensureTable(db);
   await loadConfig();
+  if (arg('topics')) {
+    console.log(heading('POSTS BY TOPIC — the past week\'s posts on each target\'s topic of the day'));
+    const runId = startRun(db, 'post-watch', { notes: 'topic sweep' });
+    const t = await topicSweep(db, { dry: Boolean(arg('dry')) });
+    console.log(dim(`\n  ${t.searches} searches · ${t.posts} posts · ${t.fresh} new in the last ${WINDOW_DAYS} days · `
+      + `${t.book} by people on cards · ${t.lookups} authors looked up · ${t.cards} new cards (${t.notWorth} not worth one) · `
+      + `${t.worthy} worth a comment · $${t.cost.toFixed(4)} drafting`));
+    finishRun(db, runId, { cost_usd: t.cost, n_in: t.fresh, n_out: t.worthy });
+    db.close(); return;
+  }
   let list;
   if (arg('person')) list = [{ id: String(arg('person')), rating: null }];
   else list = due(db, { limit: Number(arg('limit')) || DAILY_LIMIT });
