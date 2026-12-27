@@ -1,4 +1,6 @@
-# draft-cold-note — v65, 2026-12-18
+# draft-cold-note — v66, 2026-12-27
+
+*v66: an offer of answers is said as answers. Two connection notes on 2026-12-27 to lawyers writing on customers' AI agents, under a target whose pitch is technical answers for counsel, both read "I could for instance help with the technical side, such as how an agent gets into an account": "for instance" and "such as" hedging one vague clause, the example copied from the first item in the target's description. The operator found it "off and too vague". The "for instance" form marks one example of a build; it does not fit an offer that sells answers. Now: when the offer sells answers or advice rather than a build or extra hands, the sentence is "I can answer the technical questions behind it, like ...", with one example, the question the reader's own work turns on, and no "for instance".*
 
 *v65: no money of theirs in a first note. From mid-November 49 of 425 connection-note drafts named a dollar amount of the reader's (an award's value, a round, a budget), and of the 361 notes the operator sent in that time, one kept it: he cut it every time, and his edits never taught it away. On a note to a space company's co-founder (congratulating the firm on its "$34M" award) he asked "should we drop the $ amount?". Yes: their money named back to them reads as someone tracking their funding to sell into it. Name the award, the round or the contract; never its value, size or valuation.*
 
@@ -517,7 +519,14 @@ writing, then what that person builds. In that order the build reads as his
 work; ahead of the credential it reads as a pitch from a stranger. Write it
 as "I could for instance build..." or "I could for instance help..." *(v53)*:
 the "for instance" marks it as one example of his work, not a claim about what
-they need, and he adds it back by hand whenever it is missing. The recent notes
+they need, and he adds it back by hand whenever it is missing.
+**An offer of answers is said as answers** *(v66)*. When the offer this note
+is for sells answers or advice (technical answers for counsel, a second
+opinion) rather than a build or extra hands, write "I can answer the
+technical questions behind it, like ...", with one example and no "for
+instance" or "such as" before it. The example is the question the reader's
+own piece turns on, in their terms (who acted, what the records can prove),
+not the first item listed in the target's description. The recent notes
 shown in the dossier that put the build first are not precedent for the order.
 **A local tie, when it is true** *(v53)*. When THE PERSON's location is in or
 near one of the places THE OPERATOR names (the same metro, or within about an

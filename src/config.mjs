@@ -1117,7 +1117,7 @@ export function titleFitsBuyer(personTitle, buyerTitles = []) {
   // svp and evp ARE vp for seat purposes. The spelled-out forms already reduce
   // through TITLE_SYNONYMS, so without this the abbreviation fails where the
   // long form succeeds — "Senior Vice President, Manufacturing Operations"
-  // matched "VP Manufacturing" and "SVP Global Manufacturing" did not.
+  // matched "VP Manufacturing" and "SVP Worldwide Manufacturing" did not.
   const RANK = { svp: 'vp', evp: 'vp', avp: 'vp' };
   const words = (t) => t.trim().split(' ').filter(Boolean)
     .filter((x) => !FILLER.has(x)).map((x) => RANK[x] ?? x);

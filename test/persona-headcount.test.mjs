@@ -31,7 +31,7 @@ const CASES = [
   ['VP Supply Chain',       'lots',   'router', 'a non-number never promotes'],
   // --- the interpolated title still reaches the persona, and still splits
   ['VP, Integrated Supply Chain', 300, 'buyer', 'modifier-aware match carries the promotion'],
-  ['SVP Global Manufacturing', 5000,  'router', 'and carries the non-promotion'],
+  ['SVP Worldwide Manufacturing', 5000,  'router', 'and carries the non-promotion'],
   // --- personas WITHOUT the qualifier are untouched at every size
   ['Chief Information Officer',  50,  'router', 'no qualifier, no promotion, however small'],
   ['Chief Information Officer',9000,  'router', 'no qualifier, unchanged'],

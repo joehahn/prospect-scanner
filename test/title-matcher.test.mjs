@@ -5,7 +5,7 @@ const CASES = [
   // --- the interpolated titles this is meant to fix
   ['Executive Vice President, Global Technical Operations', ['VP Technical Operations'], true],
   ['VP, Integrated Supply Chain',            ['VP Supply Chain'],            true],
-  ['SVP Global Manufacturing',               ['VP Manufacturing'],           true],
+  ['SVP Worldwide Manufacturing',               ['VP Manufacturing'],           true],
   ['Senior Vice President, Manufacturing Operations', ['VP Manufacturing'],  true],
   ['Vice President of Engineering',          ['VP Engineering'],             true],
   ['Director, Global Supply Chain Operations',['Director of Supply Chain'],  true],
