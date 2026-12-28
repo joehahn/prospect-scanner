@@ -88,6 +88,9 @@ offers:
       - name: "A second opinion after a scare"
         events: ["founder wrote about a security scare"]
         pitch: "A senior security person to find out what actually happened and what to fix first, by the hour."
+        # Optional: route_end_clients: true sends an end client with this event to
+        # this offer instead of the one its kind would get (otherwise only advisory
+        # firms are re-routed by a variant).
 
 # The size of firm you serve by default. A target below can override it.
 size:

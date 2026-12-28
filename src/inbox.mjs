@@ -475,8 +475,12 @@ function keepNote({ refusalId, page: pg, text }) {
 // these first and passes on what it cannot answer.
 function herNotes(rel) {
   const rows = db.prepare(`SELECT * FROM assistant_notes WHERE created_at >= datetime('now', '-7 days') ORDER BY id DESC LIMIT 8`).all();
-  const list = rows.map((n) => `<div style="border-top:1px solid #b9dcc6;padding:6px 0"><div style="white-space:pre-wrap">${esc(n.text)}</div>
-<div style="margin-top:3px;${n.reply ? '' : 'opacity:.7'}">${n.reply ? `<b>${esc(n.reply_by === 'claude' ? `Claude (for ${OPERATOR_NAME})` : OPERATOR_NAME)}:</b> <span style="white-space:pre-wrap">${esc(n.reply)}</span>` : (n.done_at ? 'Done.' : 'Waiting for a reply.')}</div></div>`).join('');
+  // TIMES ON BOTH SIDES (2026-12-28, the operator: "i also would like to see
+  // timestamps in the note to claude transcript"). When she sent it and when
+  // the answer came, in this machine's time zone, named.
+  const when = (iso) => (iso ? `<span style="opacity:.6;font-size:12px">${esc(new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }))}</span>` : '');
+  const list = rows.map((n) => `<div style="border-top:1px solid #b9dcc6;padding:6px 0"><div>${when(n.created_at)} <b>You:</b></div><div style="white-space:pre-wrap">${esc(n.text)}</div>
+<div style="margin-top:3px;${n.reply ? '' : 'opacity:.7'}">${n.reply ? `${when(n.replied_at)} <b>${esc(n.reply_by === 'claude' ? `Claude (for ${OPERATOR_NAME})` : OPERATOR_NAME)}:</b> <span style="white-space:pre-wrap">${esc(n.reply)}</span>` : (n.done_at ? 'Done.' : 'Waiting for a reply.')}</div></div>`).join('');
   return `<details id="her-notes" style="margin:8px 16px 12px;padding:10px 14px;border:1px solid #b9dcc6;border-radius:6px;background:#f7fdf9;font:14px system-ui,sans-serif"${rows.some((n) => n.reply && !n.done_at && Date.now() - Date.parse(n.replied_at) < 15 * 60e3) ? ' open' : ''}>
 <summary style="cursor:pointer;font-weight:600">Note to Claude${rows.length ? ` (${rows.length} this week${rows.filter((n) => n.reply).length ? `, ${rows.filter((n) => n.reply).length} answered` : ''})` : ''}</summary>
 <div style="opacity:.75;font-size:13px;margin:4px 0">Goes to Claude, the AI tool ${esc(OPERATOR_NAME)} uses to run this. Claude answers paste problems right away and passes anything else to ${esc(OPERATOR_NAME)}.</div>

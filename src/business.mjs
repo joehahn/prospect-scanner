@@ -18,7 +18,7 @@
 //               status: retired keeps an offer's past sends counted under it while
 //               nothing pitches it or shows it to the judge;
 //               url: the page a note links to for this offer, firm.url when absent)
-//               variants: [{ name, events, pitch, url? }] — the same offer argued another
+//               variants: [{ name, events, pitch, url?, route_end_clients? }] — the same offer argued another
 //               way, led with when one of `events` (names from `events:`) is live
 //               for the firm; its pitch and url stand in for the offer's
 //   size        { revenue_min_usd, headcount_max, revenue_max_usd }
@@ -198,10 +198,15 @@ export function describeForJudge(b) {
  * where a firm's kind alone would pick the wrong offer: an advisory firm with a
  * live event that the operator argued an offer for gets that offer.
  */
-export function offersArguedFor(business, liveEvents) {
+export function offersArguedFor(business, liveEvents, { endClients = false } = {}) {
   const live = new Set(liveEvents ?? []);
+  // endClients: only variants marked `route_end_clients: true` count. An end
+  // client is routed by its own branch, and a variant changes that only where the
+  // operator said so (2026-12-27, insurers pricing space risk); otherwise every
+  // research-award firm would move off the offer it was routed to.
   return liveOffers(business ?? {}).filter((o) => (o.variants ?? [])
-    .some((v) => (v.events ?? []).some((e) => live.has(String(e).replace(/\s+/g, '_')))))
+    .some((v) => (!endClients || v.route_end_clients === true)
+      && (v.events ?? []).some((e) => live.has(String(e).replace(/\s+/g, '_')))))
     .flatMap((o) => o.replaces ?? []);
 }
 

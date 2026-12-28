@@ -1321,6 +1321,16 @@ export function buyerForOrg(cfg, { kind, hasVendorTrigger = false, referralValue
         ? { id: 'senior_capacity', why: 'public body; no fixed-price build is live, so hours' } : null;
     }
     case 'end_client':
+      // A LIVE EVENT THE OPERATOR ARGUED THE HOURLY OFFER FOR, as for advisory
+      // firms below (2026-12-27, the operator: "yes", to insurers pricing space
+      // risk). An insurer is an end client, and the branches below sold it a
+      // fixed-price build; an underwriter who has just spoken on space weather or
+      // jamming needs research and modeling by the hour.
+      if (has('senior_capacity')
+          && offersArguedFor(readBusinessFile(), liveEvents, { endClients: true }).includes('senior_capacity')) {
+        return { id: 'senior_capacity',
+          why: 'end client with a live event the hourly offer is argued for — research and modeling by the hour' };
+      }
       // Hands-on only where the retainer is a rounding error. Without this the
       // pitch chased anyone with a problem, and a $5k/mo engagement at a firm
       // that has to defend the line gets managed rather than used.

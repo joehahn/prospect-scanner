@@ -21,6 +21,8 @@
 //   npm run posts                       the people due today (default 50)
 //   npm run posts -- --limit 20 --dry   who would be searched, without searching
 //   npm run posts -- --person <id>      one person, due or not
+//   npm run posts -- --topics           each target's topic of the day (daily step 4a3)
+//   npm run posts -- --topics --target "space risk"   every topic of the matching targets
 
 import { openDb, startRun, finishRun } from './db.mjs';
 import { loadConfig } from './config.mjs';
@@ -202,12 +204,18 @@ export async function lookupProfile(handle) {
   return { name, headline: [headline, role && !headline.includes(role) ? `Current role: ${role}` : ''].filter(Boolean).join(' · '), url: hit.url };
 }
 
-export async function topicSweep(db, { limits = TOPIC_LIMITS, dry = false, log = console.log } = {}) {
+export async function topicSweep(db, { limits = TOPIC_LIMITS, dry = false, log = console.log, only = null } = {}) {
   ensureTable(db); ensureSeen(db);
   const cfg = await loadConfig();
   const { loadBusiness } = await import('./business.mjs');
   const { cardFromPost } = await import('./comment.mjs');
-  const topics = todaysTopics(loadBusiness(cfg).targets ?? []);
+  const targets = loadBusiness(cfg).targets ?? [];
+  // --target: every topic of the targets whose name contains it, not just today's
+  // one, to try a new target's topics at once.
+  const topics = only
+    ? targets.filter((t) => t.status !== 'retired' && t.name.toLowerCase().includes(String(only).toLowerCase()))
+      .flatMap((t) => (t.post_topics ?? []).map((topic) => ({ target: t.name, topic })))
+    : todaysTopics(targets);
   const byHandle = new Map();
   for (const p of db.prepare(`SELECT * FROM people WHERE profile_url IS NOT NULL`).all()) {
     const h = profileHandle(p.profile_url); if (h) byHandle.set(decodeURIComponent(h), p);
@@ -272,7 +280,8 @@ async function main() {
   if (arg('topics')) {
     console.log(heading('POSTS BY TOPIC — the past week\'s posts on each target\'s topic of the day'));
     const runId = startRun(db, 'post-watch', { notes: 'topic sweep' });
-    const t = await topicSweep(db, { dry: Boolean(arg('dry')) });
+    const only = typeof arg('target') === 'string' ? arg('target') : null;
+    const t = await topicSweep(db, { dry: Boolean(arg('dry')), only });
     console.log(dim(`\n  ${t.searches} searches · ${t.posts} posts · ${t.fresh} new in the last ${WINDOW_DAYS} days · `
       + `${t.book} by people on cards · ${t.lookups} authors looked up · ${t.cards} new cards (${t.notWorth} not worth one) · `
       + `${t.worthy} worth a comment · $${t.cost.toFixed(4)} drafting`));
