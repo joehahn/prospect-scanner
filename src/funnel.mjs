@@ -208,10 +208,11 @@ export const seatUnclear = (p) => titleOnly(p) || (p.owner != null && p.owner !=
 // a paste takes seconds, and five at a time meant waiting on a rebuild for the
 // next five. The list now shows up to PASTE_LIST, which most days is everyone
 // rated 3+ without a profile (one per firm).
-export const PASTE_LIST = 25;
+export const PASTE_LIST = 30;
 // The day's paste list is filled to this with Worth a paste picks (PICK_BANDS)
-// when the 3+ list is shorter.
-export const PASTE_TARGET = 20;
+// when the 3+ list is shorter. 30 since 2026-12-28 (the operator: "instead of
+// Profiles to paste today: 20 make that 30"), to feed twice the sends.
+export const PASTE_TARGET = 30;
 
 // RESEARCH AWARDS RUN IN THEIR OWN LANE (2026-12-08, the operator: "I dont want
 // the academic in/outbound to impact the private sector"). The day after the

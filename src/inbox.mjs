@@ -474,7 +474,12 @@ function keepNote({ refusalId, page: pg, text }) {
 // Addressed to Claude, not the operator (2026-12-12, his call): Claude reads
 // these first and passes on what it cannot answer.
 function herNotes(rel) {
-  const rows = db.prepare(`SELECT * FROM assistant_notes WHERE created_at >= datetime('now', '-7 days') ORDER BY id DESC LIMIT 8`).all();
+  // DONE NOTES LEAVE A DAY AFTER THE ANSWER (2026-12-28, the operator: "yes").
+  // Hidden at once, a note marked done before she read the reply would vanish
+  // unread; kept a day, she sees the answer and the box still clears.
+  const rows = db.prepare(`SELECT * FROM assistant_notes WHERE created_at >= datetime('now', '-7 days')
+      ORDER BY id DESC LIMIT 8`).all()
+    .filter((n) => !n.done_at || Date.now() - Date.parse(n.replied_at || n.done_at) < 24 * 3600e3);
   // TIMES ON BOTH SIDES (2026-12-28, the operator: "i also would like to see
   // timestamps in the note to claude transcript"). When she sent it and when
   // the answer came, in this machine's time zone, named.
