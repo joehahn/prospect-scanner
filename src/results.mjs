@@ -61,7 +61,7 @@ export const BRIEFS = [
   ['targetfit', 'Which targets get few cards but accept well, or many cards but accept poorly?', 'Which targets to widen or trim.'],
   // Added 2026-12-28 (the operator: a chart of profiles pasted by him and the
   // assistant, "she is competitive and that chart might motivate her").
-  ['pastes', 'How many profiles do the operator and the assistant paste each day, against her daily goal?', 'Whether pasting keeps up with the sends planned.'],
+  ['pastes', 'How many profiles do the operator and the assistant paste each day, against their daily goal?', 'Whether pasting keeps up with the sends planned.'],
 ];
 
 // TWO TABS (2026-11-20, the operator: "split results into 2 tabs", after asking
@@ -214,8 +214,10 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
     yaxis:{range:[-top * 0.15, top], gridcolor:grid, title:{text:'people'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
   }
 
-  // 1b. Profiles pasted per day, by who pasted them, with the assistant's
-  // daily goal (the paste list's own target) and her week against her best.
+  // 1b. Profiles pasted per day, by who pasted them, with the daily goal (the
+  // paste list's own target) for both of them together (2026-12-29, the
+  // operator: "make dotted line = 30 pastes goal for michele and i"), and her
+  // week against her best.
   {
     const pd = pasteDaily(db, 30);
     const totA = pd.assistant.reduce((a, b) => a + b, 0);
@@ -223,7 +225,7 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
     const bestTxt = pd.best.n ? `her best week so far is ${pd.best.n} (week of ${pd.best.week.slice(5)})` : 'no week on record yet';
     panels.pastes = {
       title: 'Profiles pasted per day',
-      caption: `Profiles pasted each day over the last 30 days, ${assistantName}'s and ${operatorName}'s stacked. ${assistantName} pasted ${pd.thisWeek} this week; ${bestTxt}.${pasteGoal ? ` The dotted line is ${assistantName}'s goal of ${pasteGoal} a day.` : ''} ${totA + totO} in all over the 30 days.`,
+      caption: `Profiles pasted each day over the last 30 days, ${assistantName}'s and ${operatorName}'s stacked. ${assistantName} pasted ${pd.thisWeek} this week; ${bestTxt}.${pasteGoal ? ` The dotted line is the goal of ${pasteGoal} a day, ${assistantName} and ${operatorName} together.` : ''} ${totA + totO} in all over the 30 days.`,
       height: 300,
     };
     scripts.push(`{ const days = ${J(pd.days)}, a = ${J(pd.assistant)}, o = ${J(pd.operator)};
@@ -232,7 +234,7 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
       hovertemplate:'%{x}<br>' + ${J(assistantName)} + ': %{y}<extra></extra>' },
     { type:'bar', name:${J(operatorName)}, x:days, y:o, marker:{color:pal[1], line:{width:1, color: dark ? '#1f1e1c' : '#ffffff'}},
       hovertemplate:'%{x}<br>' + ${J(operatorName)} + ': %{y}<extra></extra>' }];
-  ${pasteGoal ? `traces.push({ type:'scatter', mode:'lines', name:${J(`${assistantName}'s goal`)}, x:[days[0], days.at(-1)], y:[${pasteGoal}, ${pasteGoal}], line:{dash:'dot', width:2, color: dark ? '#c3c2b7' : '#52514e'}, hoverinfo:'skip' });` : ''}
+  ${pasteGoal ? `traces.push({ type:'scatter', mode:'lines', name:${J(`goal, together`)}, x:[days[0], days.at(-1)], y:[${pasteGoal}, ${pasteGoal}], line:{dash:'dot', width:2, color: dark ? '#c3c2b7' : '#52514e'}, hoverinfo:'skip' });` : ''}
   Plotly.newPlot('c-pastes', traces, layoutFor({ barmode:'stack', margin:{l:44, r:16, t:10, b:40}, legend:legendTop, bargap:0.15,
     yaxis:{gridcolor:grid, rangemode:'tozero', title:{text:'profiles'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
   }
