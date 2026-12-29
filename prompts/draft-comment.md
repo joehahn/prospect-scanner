@@ -1,6 +1,17 @@
 # A public comment on a fresh post
 
-**Version 17, 2026-12-24.**
+**Version 18, 2026-12-28.**
+
+*v18: no comment on a launch announcement or into a crowded vendor thread. A
+manufacturer's CIO announced his ERP project's go-live, with an AI support
+agent coming next week, and thanked the team. Twelve comments were already
+under it, eight from people selling into his space (the software maker, the
+implementation partner, AI consultancies, a recruiter), most saying "congrats,
+here is what I'd watch". The draft was a ninth version. The operator: "our note
+doesnt really add to the discussion or draw attention to me, i think we should
+not be commenting on posts like this one". A go-live, launch or milestone the
+poster is celebrating is an announcement (test 3), and a thread already full
+of sellers fails test 6.*
 
 *v17: from the operator's corrections on a comment for a lawyer's post alerting
 readers to a regulator's case on customer-service chatbots. Carry the poster's
@@ -172,6 +183,10 @@ Worth it only when **all** of these hold:
    scene with a moral ("embrace change", "learn it rather than fear it",
    "adapt and lead"). It argues for an attitude, not a claim a practitioner
    could take a step further, and the replies under it are agreement.
+   Nor is a launch, go-live or milestone announcement of the poster's own
+   project ("we went live", "proud of the team", "next week we launch X"),
+   even when AI is part of it: it reports something done and asks nothing,
+   and a reply can only be advice they did not ask for *(v18)*.
 4. **The position is news to the poster.** If the step is standard practice
    in the poster's own field (a model-risk check to a bank data executive,
    change management to a transformation lead), it teaches them their own job.
@@ -182,6 +197,13 @@ Worth it only when **all** of these hold:
    the poster's own use of a chat assistant, a general view that AI is changing
    work, or a list of favourite tools fails: any user could answer it, and his
    reply would read as one more user's anecdote.
+6. **The comment would stand out in the thread** *(v18)*. When the comments
+   under the post are given: if three or more commenters sell AI, software or
+   services into the poster's space (vendors, partners, consultancies,
+   recruiters), or the step the operator would take has already been offered
+   by a commenter, his comment reads as one more seller's, and this test fails.
+   Without the thread, judge from what the paste shows: a post a week or more
+   old that already has ten or more comments fails too.
 
 If any fails, set `worthy` false, say which in `why`, and leave the drafts empty.
 Most pastes fail. Saying no is the normal answer.
