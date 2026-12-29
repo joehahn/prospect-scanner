@@ -46,7 +46,8 @@ import { historyFor, classify } from './suppression.mjs';
 import { noteOnly, isDeclined } from './note-text.mjs';
 import { noteBody, retiredPhrases, retiredHits, seenTalkHits } from './checks.mjs';
 import { upcomingTalks } from './events.mjs';
-import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE, waitingForReason, REASON_DAYS } from './funnel.mjs';
+import { sendProblems, quotedAliases, profileFirstNames } from './send-check.mjs';
+import { pasteQueue, liftPicks, recordPicks, pickResults, PICK_BANDS, awardOrgIds, AWARD_WRITE, waitingForReason, REASON_DAYS, PASTE_TARGET } from './funnel.mjs';
 import { resultsPage } from './results.mjs';
 import { regionOf, regionLabel } from './region.mjs';
 import { sends, matureRequests, ACCEPT_DAYS } from './outcomes.mjs';
@@ -3529,7 +3530,21 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
       : String(p?.degree ?? '') === '1'
         ? 'after the accept: something specific about them, something human about you, one easy question. No offer, no AI, no call. Once they reply: their goal, then the blocker, then something useful, then a call.'
         : 'one short line about something of theirs, nothing about you. Press Draft for it.'}</p>`;
-  return `${holdLine}${dmLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
+  // THE SEND CHECKS ON THE DRAFT, BEFORE IT IS COPIED (2026-12-29, the operator:
+  // "yes" to running at draft time the checks the Sent button runs). They
+  // caught a wrong greeting or county only when the note was recorded, after it
+  // had gone out. Same checks (src/send-check.mjs), same names they go by.
+  let checkLine = '';
+  if (draft?.body && !declined) {
+    const orgName = p.org_name ?? db.prepare('SELECT name FROM orgs WHERE id = ?').get(p.org_id)?.name ?? null;
+    const name = p.name ?? db.prepare('SELECT name FROM people WHERE id = ?').get(p.person_id)?.name ?? '';
+    const ev = db.prepare('SELECT kind, claim, body FROM evidence WHERE person_id = ?').all(p.person_id);
+    const aliases = [...quotedAliases(ev.map((r) => r.claim), name),
+      ...profileFirstNames(ev.filter((r) => r.kind === 'operator_profile').map((r) => r.body), name)];
+    const problems = sendProblems(noteOnly(draft.body), { person: { name }, orgName, aliases });
+    if (problems.length) checkLine = `<p class="warn" style="margin:.4em 0"><b>Check before sending:</b> ${problems.map(esc).join(' ')}</p>`;
+  }
+  return `${holdLine}${dmLine}${checkLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft
     ? (declined ? ` <b class="dim">— the stage declined to draft one</b>`
       : ` <span class="dim">v${esc(draft.version)}, ${esc(String(draft.created_at).slice(0, 10))}</span>${declined ? '' : gradeLine(draft).mark}`)
     : ` <span class="dim">— ${sentAlready ? 'none since the one sent' : 'none yet'}</span>`}</summary>
@@ -4377,7 +4392,7 @@ function buildAll(db, cfg, targeting, only = null) {
   write(pageOf('searches'), 'Searches', searchesPage(db, (t) => sectors.find((v) => v.name === t)?.label ?? t));
   write(pageOf('scoreboard'), 'Scoreboard', scoreboardPage(db));
   for (const [page, side, title] of [['discovery', 'inbound', 'Inbound'], ['results', 'outbound', 'Outbound']]) {
-    const r = resultsPage(db, { server: SERVER, side, topGoal: cfg.daily_goals?.top_prospects ?? null, sendGoal: cfg.daily_goals?.notes_sent ?? null,
+    const r = resultsPage(db, { server: SERVER, side, operatorName: cfg.inbox?.operator_name || 'operator', assistantName: cfg.inbox?.assistant_name || 'assistant', pasteGoal: PASTE_TARGET, topGoal: cfg.daily_goals?.top_prospects ?? null, sendGoal: cfg.daily_goals?.notes_sent ?? null,
       offerLabel: (id) => (cfg.packages ?? []).find((x) => x.id === id)?.label ?? String(id).replace(/_/g, ' '),
       // A retired target still names people filed under it, so its short label
       // comes from the retired list too (2026-12-21: the full name was showing).

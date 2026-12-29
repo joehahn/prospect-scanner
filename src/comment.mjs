@@ -347,13 +347,48 @@ export function commentPauseEnds(day) {
   return ymd(d);
 }
 
+/**
+ * THE COMMENT OUT OF A WHOLE PAGE (2026-12-28, the operator: "this is not
+ * formatted properly"). He sometimes copies the whole post page, with his
+ * comment under it, into the Posted box, and the page went in as the comment:
+ * 3,000 characters of LinkedIn chrome on the card, and in the drafter's examples
+ * of his comments. On a page paste, his comment is the text after the line that
+ * marks his own reply ("... • You", or "You" alone), past its time line ("now",
+ * "5m", "2h", "1d"), up to the next blank-line gap or the page footer. Anything
+ * else is kept as pasted.
+ */
+export function commentFromPage(text) {
+  const t = String(text ?? '').replace(/\r/g, '');
+  if (t.length < 600 && !/notifications/i.test(t)) return t.trim();
+  const lines = t.split('\n');
+  const youAt = lines.map((l, i) => (/(•\s*You\s*$|^\s*You\s*$)/.test(l) ? i : -1)).filter((i) => i >= 0);
+  for (const at of youAt.reverse()) {
+    let i = at + 1;
+    // Skip the headline and the time line (and blank lines around them).
+    const timeAt = lines.slice(i, i + 6).findIndex((l) => /^\s*(now|\d+\s*(m|h|d|w|mo|yr))\s*(•.*)?$/i.test(l));
+    if (timeAt < 0) continue;
+    i += timeAt + 1;
+    while (i < lines.length && !lines[i].trim()) i++;
+    const out = [];
+    for (; i < lines.length; i++) {
+      const l = lines[i];
+      if (/^\s*(About|Like|Reply|Accessibility|Help Center|See translation)\s*$/.test(l)) break;
+      if (!l.trim() && !lines[i + 1]?.trim()) break;
+      out.push(l);
+    }
+    const c = out.join('\n').trim();
+    if (c) return c;
+  }
+  return t.trim();
+}
+
 function record(db, args) {
   const id = Number(args.posted ?? args.skip ?? args.replied ?? args.email);
   const row = db.prepare('SELECT * FROM comments WHERE id = ?').get(id);
   if (!row) throw new Error(`no comment ${id}`);
   const now = new Date().toISOString();
   if (args.posted) {
-    const text = args.file && args.file !== true ? readFileSync(String(args.file), 'utf8').trim() : '';
+    const text = commentFromPage(args.file && args.file !== true ? readFileSync(String(args.file), 'utf8') : '');
     if (!text) throw new Error('--posted needs --file with the comment as posted');
     db.prepare('UPDATE comments SET posted_text = ?, posted_at = ?, skipped_at = NULL WHERE id = ?').run(text, now, id);
     const until = commentPauseEnds(new Date());

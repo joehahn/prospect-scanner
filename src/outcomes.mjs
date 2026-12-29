@@ -550,3 +550,44 @@ export function pasteShift(db) {
   }
   return { counts, rows, n: pairs.length, beforeOf };
 }
+
+/**
+ * PROFILES PASTED PER DAY, BY WHO PASTED THEM (2026-12-28, the operator: a
+ * chart of profiles pasted by him and his assistant, "she is competitive and
+ * that chart might motivate her to paste more"). One row per profile paste
+ * (`operator_profile` evidence), split by the provenance line the paste writes
+ * ("supplied by the assistant" or "by the operator"), counted on this
+ * machine's calendar day. Also the assistant's count this week (Monday on)
+ * and her best full or partial week, for the stat above the chart.
+ */
+export function pasteDaily(db, days = 30) {
+  const rows = db.prepare(`
+    SELECT date(retrieved_at, 'localtime') AS day,
+           SUM(claim LIKE '%supplied by the assistant%') AS assistant,
+           SUM(claim NOT LIKE '%supplied by the assistant%') AS operator
+      FROM evidence WHERE kind = 'operator_profile'
+     GROUP BY day`).all();
+  const by = new Map(rows.map((r) => [r.day, r]));
+  const out = { days: [], operator: [], assistant: [] };
+  const today = new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    out.days.push(key);
+    out.operator.push(by.get(key)?.operator ?? 0);
+    out.assistant.push(by.get(key)?.assistant ?? 0);
+  }
+  // Weeks start Monday, keyed by that Monday's date.
+  const mondayOf = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+  const weeks = new Map();
+  for (const r of rows) if (r.assistant) weeks.set(mondayOf(r.day), (weeks.get(mondayOf(r.day)) ?? 0) + r.assistant);
+  const thisWeek = weeks.get(mondayOf(out.days.at(-1))) ?? 0;
+  let best = { week: null, n: 0 };
+  for (const [week, n] of weeks) if (n > best.n) best = { week, n };
+  return { ...out, thisWeek, best };
+}

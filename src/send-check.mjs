@@ -91,3 +91,31 @@ export function quotedAliases(texts, name) {
   }
   return [...out];
 }
+
+/**
+ * THE NAME ON THEIR OWN PROFILE (2026-12-29: a CFO filed under his full first name
+ * goes by a short form of it on LinkedIn, the drafter greeted him as his profile does,
+ * and the check refused the note). The first name on a profile the operator
+ * pasted, taken from the line LinkedIn puts the connection degree under or
+ * beside ("Pat Lee · 2nd", or "Pat Lee" then "· 2nd"), counts as a name
+ * they go by when its last word matches the card's last name.
+ */
+export function profileFirstNames(bodies, name) {
+  const last = String(name ?? '').split(/\s+/).filter(Boolean).at(-1)?.toLowerCase().replace(/[^a-z'-]/g, '');
+  if (!last) return [];
+  const out = new Set();
+  for (const b of bodies) {
+    const lines = String(b ?? '').replace(/\r/g, '').split('\n').map((l) => l.trim());
+    lines.forEach((l, i) => {
+      const inline = l.match(/^(.+?)\s*·\s*(1st|2nd|3rd)\b/);
+      // Above the degree line there may be a pronoun line ("She/Her") first.
+      const cands = inline ? [inline[1]] : /^·\s*(1st|2nd|3rd)\b/.test(l) ? lines.slice(Math.max(0, i - 4), i).reverse() : [];
+      for (const full of cands) {
+        const words = full.replace(/\(.*?\)/g, '').split(/\s+/).filter((w) => /^[A-Z][a-z'-]+$/.test(w));
+        if (words.length >= 2 && words.at(-1).toLowerCase() === last) { out.add(words[0]); break; }
+      }
+    });
+  }
+  return [...out];
+}
+

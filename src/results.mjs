@@ -10,7 +10,7 @@
 // UNSEEN_RETIRE days is retired, and one click brings a retired one back. A
 // new panel stays on top for its first NEW_DAYS days so it gets a fair look.
 
-import { sends, rates, matureRequests, requestCalls, commentRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
+import { sends, rates, matureRequests, requestCalls, commentRequests, channelScores, paths, weekly, inboundDaily, workDaily, routeYield, personTargets, targetCards, targetWeekly, industryYield, pasteShift, pasteDaily, wilson, SEGMENTS, CHANNELS, MATURE_DAYS, ACCEPT_DAYS, MIN_GROUP } from './outcomes.mjs';
 
 export const NEW_DAYS = 14;
 export const UNSEEN_FOLD = 30;
@@ -59,6 +59,9 @@ export const BRIEFS = [
   ['targetcalls', 'Which targets turn connection requests into discovery calls?', 'Which targets reach a conversation worth having, not just an accept.'],
   ['comments', 'Does a public comment before a connection request lead to more accepts, replies and calls?', 'Whether the care spent on comments pays for itself.'],
   ['targetfit', 'Which targets get few cards but accept well, or many cards but accept poorly?', 'Which targets to widen or trim.'],
+  // Added 2026-12-28 (the operator: a chart of profiles pasted by him and the
+  // assistant, "she is competitive and that chart might motivate her").
+  ['pastes', 'How many profiles do the operator and the assistant paste each day, against her daily goal?', 'Whether pasting keeps up with the sends planned.'],
 ];
 
 // TWO TABS (2026-11-20, the operator: "split results into 2 tabs", after asking
@@ -76,9 +79,10 @@ export const OPERATOR_ORDER = { outbound: ['regions', 'channels', 'rating', 'tar
   'segments', 'offers', 'roles', 'levels', 'replies'],
   // 2026-12-08, the operator: "move fig 6 above 5" (cards by region above routes).
   // 2026-12-11: "move figs 1,2 below 5" (paste shift and cards against accepts).
-  inbound: ['inbound', 'targetcards', 'regioncards', 'pasteshift', 'targetfit', 'sources', 'targetweeks', 'industryyield'] };
+  // 2026-12-28: profiles pasted per day, second, under new cards per day.
+  inbound: ['inbound', 'pastes', 'targetcards', 'regioncards', 'pasteshift', 'targetfit', 'sources', 'targetweeks', 'industryyield'] };
 
-export const INBOUND = new Set(['inbound', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift', 'targetfit']);
+export const INBOUND = new Set(['inbound', 'pastes', 'targetcards', 'targetweeks', 'industryyield', 'sources', 'regioncards', 'pasteshift', 'targetfit']);
 export const sideOf = (id) => (INBOUND.has(id) ? 'inbound' : 'outbound');
 // On both tabs (2026-12-05, the operator: "show in both"): cards against
 // accepts decides discovery, and sits with the other accept charts too. Its
@@ -163,7 +167,7 @@ function rateDots(id, groups, overall, xTitle) {
 const byRate = (gs) => [...gs].sort((a, b) => b.rate - a.rate || b.n - a.n);
 
 /** {html, script} for the page. `offerLabel(id)` names an offer from config. */
-export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) => name, targetKind = () => null, regionOf = null, regionLabel = (k) => k ?? 'No location on file', topGoal = null, sendGoal = null, server = '', side = null } = {}) {
+export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) => name, targetKind = () => null, regionOf = null, regionLabel = (k) => k ?? 'No location on file', topGoal = null, sendGoal = null, server = '', side = null, operatorName = 'operator', assistantName = 'assistant', pasteGoal = null } = {}) {
   seedBriefs(db);
   const onSide = (id) => !side || sideOf(id) === side || BOTH.has(id);
   const placed = placeBriefs(db, Date.now(), side).filter((b) => onSide(b.id));
@@ -208,6 +212,29 @@ export function resultsPage(db, { offerLabel = (id) => id, targetLabel = (name) 
   ${topGoal ? `traces.push({ type:'scatter', mode:'lines', name:'goal', x:[days[0], days.at(-1)], y:[${topGoal}, ${topGoal}], line:{dash:'dot', width:1.5, color: dark ? '#c3c2b7' : '#52514e'}, hoverinfo:'skip' });` : ''}
   Plotly.newPlot('c-inbound', traces, layoutFor({ barmode:'stack', margin:{l:44, r:16, t:10, b:40}, legend:legendTop, bargap:0.15,
     yaxis:{range:[-top * 0.15, top], gridcolor:grid, title:{text:'people'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
+  }
+
+  // 1b. Profiles pasted per day, by who pasted them, with the assistant's
+  // daily goal (the paste list's own target) and her week against her best.
+  {
+    const pd = pasteDaily(db, 30);
+    const totA = pd.assistant.reduce((a, b) => a + b, 0);
+    const totO = pd.operator.reduce((a, b) => a + b, 0);
+    const bestTxt = pd.best.n ? `her best week so far is ${pd.best.n} (week of ${pd.best.week.slice(5)})` : 'no week on record yet';
+    panels.pastes = {
+      title: 'Profiles pasted per day',
+      caption: `Profiles pasted each day over the last 30 days, ${assistantName}'s and ${operatorName}'s stacked. ${assistantName} pasted ${pd.thisWeek} this week; ${bestTxt}.${pasteGoal ? ` The dotted line is ${assistantName}'s goal of ${pasteGoal} a day.` : ''} ${totA + totO} in all over the 30 days.`,
+      height: 300,
+    };
+    scripts.push(`{ const days = ${J(pd.days)}, a = ${J(pd.assistant)}, o = ${J(pd.operator)};
+  const traces = [
+    { type:'bar', name:${J(assistantName)}, x:days, y:a, marker:{color:pal[0], line:{width:1, color: dark ? '#1f1e1c' : '#ffffff'}},
+      hovertemplate:'%{x}<br>' + ${J(assistantName)} + ': %{y}<extra></extra>' },
+    { type:'bar', name:${J(operatorName)}, x:days, y:o, marker:{color:pal[1], line:{width:1, color: dark ? '#1f1e1c' : '#ffffff'}},
+      hovertemplate:'%{x}<br>' + ${J(operatorName)} + ': %{y}<extra></extra>' }];
+  ${pasteGoal ? `traces.push({ type:'scatter', mode:'lines', name:${J(`${assistantName}'s goal`)}, x:[days[0], days.at(-1)], y:[${pasteGoal}, ${pasteGoal}], line:{dash:'dot', width:2, color: dark ? '#c3c2b7' : '#52514e'}, hoverinfo:'skip' });` : ''}
+  Plotly.newPlot('c-pastes', traces, layoutFor({ barmode:'stack', margin:{l:44, r:16, t:10, b:40}, legend:legendTop, bargap:0.15,
+    yaxis:{gridcolor:grid, rangemode:'tozero', title:{text:'profiles'}}, xaxis:{gridcolor:'rgba(0,0,0,0)'} }), cfgP); }`);
   }
 
   // 2. Outreach by week.

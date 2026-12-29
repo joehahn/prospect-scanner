@@ -111,7 +111,7 @@
 //                              Writes email_guess, never email.
 //   npm run lead -- list [--vertical id]
 
-import { sendProblems, quotedAliases } from './send-check.mjs';
+import { sendProblems, quotedAliases, profileFirstNames } from './send-check.mjs';
 import { noteOnly, isDeclined } from './note-text.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -1346,8 +1346,10 @@ function sent(db, cfg, args) {
   // and anything left is still worth catching.
   if (body && !args.checked) {
     const orgName = db.prepare('SELECT name FROM orgs WHERE id = ?').get(person.org_id)?.name;
-    const aliases = quotedAliases(db.prepare(
-      'SELECT claim FROM evidence WHERE person_id = ?').all(person.id).map((r) => r.claim), person.name);
+    const aliases = [...quotedAliases(db.prepare(
+      'SELECT claim FROM evidence WHERE person_id = ?').all(person.id).map((r) => r.claim), person.name),
+      ...profileFirstNames(db.prepare(`SELECT body FROM evidence WHERE person_id = ? AND kind = 'operator_profile'`)
+        .all(person.id).map((r) => r.body), person.name)];
     const problems = sendProblems(body, { person, orgName, aliases });
     if (problems.length) {
       throw new Error(`Before this is recorded as sent, check:\n${problems.map((x) => `  - ${x}`).join('\n')}\n`
