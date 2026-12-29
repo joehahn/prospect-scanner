@@ -171,7 +171,7 @@ const ASSISTANT_TINT = `<style>html,body{background:#eefaf3 !important}
 // HER PASTE LIST HAS NO RESEARCH-AWARD NAMES (2026-12-09, the operator: "i dont
 // want michele to have to deal with pasting academic profiles"). dash.mjs marks
 // them; her copy of the page, and of the live panel, drops them.
-const herPasteList = (html) => html.replace(/<li class="pa-award">[\s\S]*?<\/li>/g, '')
+const herPasteList = (html) => html.replace(/<li class="pa-(?:award|nocard)">[\s\S]*?<\/li>/g, '')
   .replace(/<span class="pa-n" data-asst="(\d+)">\d+<\/span>/g, '$1');
 const forViewer = (html, assistant, rel = 'ready.html') => (!assistant
   ? (REMOTE ? html.replace(/<body[^>]*>/, (m) => m + notesPanel(`/${rel}`) + refusalPanel(`/${rel}`))

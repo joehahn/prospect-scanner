@@ -2343,7 +2343,7 @@ function searchLink(name, org, profileUrl, title) {
   }
   const q = encodeURIComponent(`${searchName(name)} ${searchFirm(org)}`.trim());
   const href = `https://www.linkedin.com/search/results/people/?keywords=${q}`;
-  return `${webSearchLink(name, org, title)} <a class="search" href="${esc(href)}" target="linkedin" rel="noopener">search LinkedIn</a>`;
+  return `${webSearchLink(name, org, title)} <a class="search" href="${esc(href)}" target="linkedin" rel="noopener"><b>search LinkedIn</b></a>`;
 }
 
 // A WEB SEARCH FOR THE PROFILE (2026-12-09, the operator: searching Google for
@@ -3163,7 +3163,11 @@ or once you mark it Wouldn't.${nWaiting ? ` ${nWaiting} rated 3+ found on a firm
 // to deal with pasting academic profiles"). A research-award name on the paste
 // list is marked, and her view of the page (inbox.mjs forViewer) leaves it out;
 // the count she sees is the one in data-asst.
-const pasteItem = (award, inner) => `<li${award ? ' class="pa-award"' : ''}>${inner}</li>`;
+// NO GOOGLE PAGES FOR HER (2026-12-28, the operator: "should we avoid showing
+// michele google search results"). A name with no card yet opens a Google
+// search, not a card, and she is left with a results page and nowhere obvious
+// to paste. Those names are marked too and her view leaves them out; his keeps them.
+const pasteItem = (award, inner, nocard = false) => `<li${award ? ' class="pa-award"' : nocard ? ' class="pa-nocard"' : ''}>${inner}</li>`;
 
 function pastePanel(db, hasCard = () => true) {
   const awardOrgs = awardOrgIds(db);
@@ -3174,7 +3178,7 @@ function pastePanel(db, hasCard = () => true) {
   const askedHtml = askedList.length ? `<p class="lead"><b>Asked for:</b></p>
 <ol>${askedList.map((p) => pasteItem(awardOrgs.has(p.org_id), `${hasCard(p.person_id) ? pasteCardLink(p) : noCardLink(p)} ·
   ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}
-  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}`)).join('')}</ol>` : '';
+  <br>${copyLine(p.name, p.org_name)} ${searchLink(p.name, p.org_name, p.profile_url, p.title)}`, !hasCard(p.person_id))).join('')}</ol>` : '';
   const q = pasteQueue(db).filter((p) => !askedIds.has(p.person_id));
   // Worth a paste picks fill the list to its target, after the 3+ (liftPicks).
   const unconf = unconfirmedEmployer(db);
@@ -3185,9 +3189,10 @@ function pastePanel(db, hasCard = () => true) {
   <span class="dim">no card yet: paste their profile on this page</span>`);
   const liftHtml = lifts.length ? `<p class="lead"><b>Rated ${lifts[0].band.from}, a profile may lift them:</b>
 held back for thin evidence, in a seat that owns the work. Those with a card are under Worth a paste below.</p>
-<ol>${lifts.map((p) => `<li>${linkFor(p)} · ${p.band.from}/5 ·
-  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${noCardNote(p)}</li>`).join('')}</ol>` : '';
-  const theirs = askedList.filter((p) => !awardOrgs.has(p.org_id)).length + q.filter((p) => !p.award).length + lifts.length;
+<ol>${lifts.map((p) => pasteItem(false, `${linkFor(p)} · ${p.band.from}/5 ·
+  ${esc(p.title ?? '')}, ${esc(p.org_name ?? p.org_id)}${noCardNote(p)}`, !hasCard(p.person_id))).join('')}</ol>` : '';
+  const theirs = askedList.filter((p) => !awardOrgs.has(p.org_id) && hasCard(p.person_id)).length
+    + q.filter((p) => !p.award).length + lifts.filter((p) => hasCard(p.person_id)).length;
   const count = (n) => `<span class="pa-n" data-asst="${theirs}">${n}</span>`;
   if (askedHtml && !q.length && !lifts.length) {
     return `<section class="panel" id="ready-paste"><h2>Profiles to paste today: ${count(askedList.length)}</h2>${OPEN_ALL}${askedHtml}</section>`;
