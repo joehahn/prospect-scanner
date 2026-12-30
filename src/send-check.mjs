@@ -38,7 +38,11 @@ function placesNamed(text) {
  * @param person    { name } of the recipient
  * @param orgName   the recipient's firm on file
  */
-export function sendProblems(text, { person = null, orgName = null, aliases = [] } = {}) {
+// A PLACE THEIR OWN RECORDS NAME (2026-12-30: a note to a county association's
+// officer named the county whose chatbot his post announced, and the check
+// refused it as the wrong county). `sourced` is the text of the person's stored
+// evidence; a place found there is theirs to mention.
+export function sendProblems(text, { person = null, orgName = null, aliases = [], sourced = '' } = {}) {
   const t = String(text ?? '');
   const out = [];
   for (const [re, why] of INTERNAL) if (re.test(t)) out.push(`It ${why}.`);
@@ -51,7 +55,7 @@ export function sendProblems(text, { person = null, orgName = null, aliases = []
   if (orgName) {
     const org = String(orgName).toLowerCase();
     for (const place of placesNamed(t)) {
-      if (!org.includes(place.toLowerCase())) {
+      if (!org.includes(place.toLowerCase()) && !String(sourced).toLowerCase().includes(place.toLowerCase())) {
         out.push(`It names "${place}" as a county, city or state, and the firm on file is ${orgName}.`);
       }
     }

@@ -3542,7 +3542,8 @@ function noteBox(p, latest, { channel: preferred = null, email = null, guess = n
     const ev = db.prepare('SELECT kind, claim, body FROM evidence WHERE person_id = ?').all(p.person_id);
     const aliases = [...quotedAliases(ev.map((r) => r.claim), name),
       ...profileFirstNames(ev.filter((r) => r.kind === 'operator_profile').map((r) => r.body), name)];
-    const problems = sendProblems(noteOnly(draft.body), { person: { name }, orgName, aliases });
+    const sourced = ev.map((r) => `${r.claim ?? ''}\n${r.body ?? ''}`).join('\n');
+    const problems = sendProblems(noteOnly(draft.body), { person: { name }, orgName, aliases, sourced });
     if (problems.length) checkLine = `<p class="warn" style="margin:.4em 0"><b>Check before sending:</b> ${problems.map(esc).join(' ')}</p>`;
   }
   return `${holdLine}${dmLine}${checkLine}<details class="notebox" data-person="${id}" data-draft="${esc(draft?.id ?? '')}"><summary><b>Note</b>${draft

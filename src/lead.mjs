@@ -1350,7 +1350,9 @@ function sent(db, cfg, args) {
       'SELECT claim FROM evidence WHERE person_id = ?').all(person.id).map((r) => r.claim), person.name),
       ...profileFirstNames(db.prepare(`SELECT body FROM evidence WHERE person_id = ? AND kind = 'operator_profile'`)
         .all(person.id).map((r) => r.body), person.name)];
-    const problems = sendProblems(body, { person, orgName, aliases });
+    const sourced = db.prepare('SELECT claim, body FROM evidence WHERE person_id = ?').all(person.id)
+      .map((r) => `${r.claim ?? ''}\n${r.body ?? ''}`).join('\n');
+    const problems = sendProblems(body, { person, orgName, aliases, sourced });
     if (problems.length) {
       throw new Error(`Before this is recorded as sent, check:\n${problems.map((x) => `  - ${x}`).join('\n')}\n`
         + 'Nothing recorded. If it went out like that anyway, record it with --checked '

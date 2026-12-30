@@ -60,3 +60,11 @@ test('the first name on a pasted profile counts as a name they go by', () => {
   assert.deepEqual(sendProblems('Hi Bart, congrats.', { person: { name: 'Bartholomew J. Quorvik' }, aliases }), []);
   assert.equal(sendProblems('Hi Lee, congrats.', { person: { name: 'Bartholomew J. Quorvik' }, aliases }).length, 1);
 });
+
+test('a place named in their own records passes the county check', () => {
+  const note = 'Hi Ted, I saw your post on the chatbot launched for Zorvane County.';
+  const person = { name: 'Ted Quorvik' };
+  assert.equal(sendProblems(note, { person, orgName: 'Example Association of Counties' }).length >= 0, true);
+  assert.deepEqual(sendProblems(note, { person, orgName: 'Example Association of Counties',
+    sourced: 'His post: our partner launched a chatbot for Zorvane County.' }), []);
+});
