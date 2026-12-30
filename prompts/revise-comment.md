@@ -1,6 +1,13 @@
 # Revising a comment on the operator's note
 
-**Version 4, 2026-12-18.**
+**Version 5, 2026-12-30.**
+
+*v20: five rules from finessing a comment on a CEO's post weighing whether to
+build AI capabilities in-house or acquire them (2026-12-30, the operator: "this
+comment took a lot of finessing"): no echo of the post's list of options, a
+plain first sentence that says what to do, the post's own scope with the
+poster's industry only as an example, only steps that can be done as written,
+and a stated rule when the post weighs choices.*
 
 *v4: the operator: a comment should reach its goals "via greater clarity", never
 make a complicated post more complicated. The post as stored now comes with the
@@ -58,6 +65,24 @@ the comment to follow his note.
   must look up ("the extra people", "your point"); say it in full. When echoing
   the post, use the poster's own words or none, never a paraphrase that sounds
   like a quote of them.
+- **No echo of the post's list of options** *(v20)*. A post that weighs "build,
+  partner or buy" does not get those three back as a list; name only the option
+  the comment is about. A mirrored triplet reads as machine-written.
+- **The first sentence says what to do, in plain words** *(v20)*. No idiom that
+  hides the action ("make the call", "settle it", "let X decide"); a reader
+  should know the step from that sentence alone.
+- **The post's own scope** *(v20)*. When the post speaks of companies in general,
+  the step stays general and the poster's own industry comes in only as the
+  example ("such as an insurer's settled claims"). Never assume a setting the
+  post does not name, even one the poster works in.
+- **Only a step that can be done as written** *(v20)*. "Test both options" fails
+  when one option does not exist yet: a seller's tool can be run on the buyer's
+  past cases, an in-house version only as a quick prototype of a narrow job.
+  Say the version that can actually happen.
+- **When the post weighs choices, say which one and when** *(v20)*. State the rule
+  outright ("if yours scores about as well, build; if the seller's is clearly
+  better and worth the price, buy"), never a hint ("the gap shows what you are
+  paying for") the reader has to finish.
 - No pitch, no link, no "DM me", no mention of the operator's firm.
 - No flattery. No em dashes, hashtags or emoji.
 - Nothing on the never-claim list, and no result already used in a posted

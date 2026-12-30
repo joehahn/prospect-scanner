@@ -601,6 +601,7 @@ CREATE TABLE IF NOT EXISTS comments (
   worthy           INTEGER NOT NULL,   -- 1 when a post deserves a comment from him
   post_date        TEXT,               -- the post's date, as worked out from the paste
   post_excerpt     TEXT,               -- the opening of the post, to find it again
+  post_excerpt_en  TEXT,               -- that opening in English when the post is not
   summary          TEXT,               -- the post's point in one line
   why              TEXT,               -- why it is, or is not, worth a comment
   draft_why        TEXT,               -- why draft A is the comment to post
@@ -1107,6 +1108,10 @@ function addReplyBy(db) {
 function addCommentWhy(db) {
   const cols = db.prepare('PRAGMA table_info(comments)').all().map((c) => c.name);
   if (cols.length && !cols.includes('draft_why')) db.exec('ALTER TABLE comments ADD COLUMN draft_why TEXT');
+  // THE OPENING IN ENGLISH (2026-12-30): LinkedIn shows him its own translation
+  // of a post in another language, so the excerpt as pasted did not match the
+  // post on his screen.
+  if (cols.length && !cols.includes('post_excerpt_en')) db.exec('ALTER TABLE comments ADD COLUMN post_excerpt_en TEXT');
 }
 
 function addSizeProvenance(db) {

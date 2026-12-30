@@ -2100,6 +2100,7 @@ function commentsPanel(db) {
         <a class="cardlink" href="index.html?card=p-${esc(c.person_id)}" target="_blank" title="Opens their card in its own tab">their card</a><br>${
         searchLink(c.name, c.org_name, c.profile_url, c.title)}</td>
       <td><p><b>The post</b>, starting &ldquo;${esc(String(c.post_excerpt ?? '').trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;${
+        c.post_excerpt_en ? ` <span class="dim">(in English: &ldquo;${esc(String(c.post_excerpt_en).trim().replace(/[.…\s]+$/, ''))}&hellip;&rdquo;)</span>` : ''}${
         postLink(c)}<br>${esc(c.summary)}</p>
         <p><b>Your comment</b> ${copyBtn(c.draft_a)}</p><div class="wrapped">${esc(c.draft_a)}</div>
         <p><b>Why this comment</b><br>${esc(c.draft_why || c.why)}</p>

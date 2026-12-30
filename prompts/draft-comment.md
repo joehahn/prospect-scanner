@@ -1,6 +1,16 @@
 # A public comment on a fresh post
 
-**Version 18, 2026-12-28.**
+**Version 20, 2026-12-30.**
+
+*v20: five rules from finessing a comment on a CEO's post weighing whether to
+build AI capabilities in-house or acquire them (2026-12-30, the operator: "this
+comment took a lot of finessing"): no echo of the post's list of options, a
+plain first sentence that says what to do, the post's own scope with the
+poster's industry only as an example, only steps that can be done as written,
+and a stated rule when the post weighs choices.*
+
+*v19: the summary dates the article a post cites (the operator, on a CEO's post
+citing a Bain article: "include date of when article was posted").*
 
 *v18: no comment on a launch announcement or into a crowded vendor thread. A
 manufacturer's CIO announced his ERP project's go-live, with an AI support
@@ -249,6 +259,24 @@ few seconds, so it stays short. Each draft:
   An observation of what usually goes wrong ("the hard part is...", "agents
   usually guess") is weaker than a stance; use one only to justify the stance.
   Never agree by saying so.
+- **No echo of the post's list of options** *(v20)*. A post that weighs "build,
+  partner or buy" does not get those three back as a list; name only the option
+  the comment is about. A mirrored triplet reads as machine-written.
+- **The first sentence says what to do, in plain words** *(v20)*. No idiom that
+  hides the action ("make the call", "settle it", "let X decide"); a reader
+  should know the step from that sentence alone.
+- **The post's own scope** *(v20)*. When the post speaks of companies in general,
+  the step stays general and the poster's own industry comes in only as the
+  example ("such as an insurer's settled claims"). Never assume a setting the
+  post does not name, even one the poster works in.
+- **Only a step that can be done as written** *(v20)*. "Test both options" fails
+  when one option does not exist yet: a seller's tool can be run on the buyer's
+  past cases, an in-house version only as a quick prototype of a narrow job.
+  Say the version that can actually happen.
+- **When the post weighs choices, say which one and when** *(v20)*. State the rule
+  outright ("if yours scores about as well, build; if the seller's is clearly
+  better and worth the price, buy"), never a hint ("the gap shows what you are
+  paying for") the reader has to finish.
 - **Keeps the poster's cast.** Before drafting, name who acts in the post: who
   the people are, whose tool or agent it is, acting for whom, and on what. The
   comment keeps those same actors in the same roles. If the post is about
@@ -360,9 +388,14 @@ longer worth a comment (`worthy` false) when nothing is left to add.
   date. "" when no post qualifies.
 - `post_excerpt`: the first ten or so words of the chosen post, exactly as
   pasted, so the operator can find it. "" when none.
+- `post_excerpt_en`: when the post is not in English, those same words in
+  plain English, close to what LinkedIn's own translation would show him, since
+  that is what he sees on his screen *(v19)*. "" when the post is in English.
 - `summary`: what the post says, in one or two plain sentences, so the operator
   can decide without reading it. State the poster's point or question, not your
-  view of it.
+  view of it. When the post cites an article, report or study, name its source
+  and its date as the post or the link gives it ("a Bain article from December
+  2026"), so he can tell how fresh it is *(v19)*; no date given, say so.
 - `why`: one sentence. Why it is worth a comment, or which test it fails.
 - `draft_a`: the comment you recommend posting. `draft_b`: a different angle.
   Both "" when not worthy.
