@@ -110,7 +110,7 @@ ${note ? `<p class="ok">${esc(note)}</p>` : ''}
     <div><label>Title <span class="dim">— optional, only if the page is wrong</span></label><input name="title" style="width:100%"></div>
   </div>
   <label style="display:inline"><input type="checkbox" name="force" value="1"> it is them; skip the name check</label><br>
-  <button type="submit">Ingest</button>
+  <button type="submit" onclick="setTimeout(() => { this.disabled = true; this.textContent = 'Ingesting… about 30 seconds'; }, 0)">Ingest</button>
   <span class="dim">&nbsp;Runs <code>lead -- paste</code>. Nothing fetches linkedin.com.</span>
 </form>
 <h2>Waiting on a profile <span class="dim">(${waiting.length} rated 3+ with no profile yet, one per firm)</span></h2>
@@ -1308,11 +1308,18 @@ function handle(req, res) {
     }
     if (assistant) args.push('--via', 'assistant');
     if (f.force && !assistant) args.push('--force');
-    try {
-      const out = execFileSync('npm', args, { cwd: ROOT, encoding: 'utf8' });
+    // NOT BLOCKING THE SERVER (2026-12-30). This ran synchronously, and a paste
+    // with --extract takes about 30 s: every other page, the assistant's
+    // included, stalled until it finished, and the form showed nothing, so he
+    // pressed Ingest again and it ran twice.
+    execFile('npm', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 << 20 }, (error, stdout, stderr) => {
+     if (!error) {
       const who = db.prepare('SELECT name FROM people WHERE id = ?').get(personId)?.name ?? personId;
-      send(page(db, { note: `Ingested for ${who} (${personId})${url ? `\n${url}` : ''}\n\n${out.trim()}` }));
-    } catch (e) {
+      send(page(db, { note: `Ingested for ${who} (${personId})${url ? `\n${url}` : ''}\n\n${String(stdout).trim()}` }));
+      return;
+     }
+     const e = Object.assign(error, { stderr });
+     {
       const err = `lead -- paste refused it:\n${e.stderr || e.message}`;
       // IN THE LOG TOO (2026-11-23). His refusals showed only on the page, so a
       // profile pasted several times and refused each time left no trace to
@@ -1321,7 +1328,8 @@ function handle(req, res) {
       if (assistant) { const rid = keepRefusal({ personId, url, text, reason: err });
         return send(page(db, { err: `${err}\n\n${REFUSAL_KEPT}`, extra: refusalNoteBox(rid) })); }
       send(page(db, { text, err, person: personId ?? '', url: url ?? '' }));
-    }
+     }
+    });
   });
 }
 
