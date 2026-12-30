@@ -69,7 +69,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 
-function page(db, { note = '', text = '', err = '', extra = '' } = {}) {
+// THE CARD'S ID AND ADDRESS KEPT ON A REFUSAL (2026-12-30, the operator: "i
+// then have to navigate back to the card to get his person_id, keep a copy of
+// that id on the error page or prefill that box"). A refused paste comes back
+// with the person id and profile URL already in their boxes, the text still in
+// its box, so ticking "it is them" and Ingest is all a --force needs.
+function page(db, { note = '', text = '', err = '', extra = '', person = '', url = '' } = {}) {
   // THE MORNING'S PASTE LIST, LONGER (2026-11-14). This read the old ranker's
   // scores, so it offered people the operator had skipped, people already
   // written to, and people the judge rates 2. Now the same rule as the paste
@@ -91,15 +96,15 @@ function page(db, { note = '', text = '', err = '', extra = '' } = {}) {
  code{background:#8881;padding:.1rem .3rem;border-radius:3px}
 </style>
 <h1>Paste a profile</h1>
-${err ? `<p class="err">${esc(err)}</p>` : ''}
+${err ? `<p class="err">${esc(err)}</p>${person ? `<p class="dim">Card: <code>${esc(person)}</code> — already in the Person id box below. If it is them, tick "it is them" and press Ingest.</p>` : ''}` : ''}
 ${extra}
 ${note ? `<p class="ok">${esc(note)}</p>` : ''}
 <form method="post" action="/">
   <label>Profile text — paste the whole page, chrome and all</label>
   <textarea name="text" autofocus placeholder="Paste here. The URL, the person, the degree, the follower count, the location and how active they are are all read out of this.">${esc(text)}</textarea>
   <div class="row">
-    <div><label>Profile URL</label><input name="url" style="width:100%" placeholder="read from the text if present"></div>
-    <div><label>Person id</label><input name="person" style="width:100%" placeholder="matched by name if left blank"></div>
+    <div><label>Profile URL</label><input name="url" style="width:100%" value="${esc(url)}" placeholder="read from the text if present"></div>
+    <div><label>Person id</label><input name="person" style="width:100%" value="${esc(person)}" placeholder="matched by name if left blank"></div>
   </div>
   <div class="row">
     <div><label>Title <span class="dim">— optional, only if the page is wrong</span></label><input name="title" style="width:100%"></div>
@@ -683,7 +688,30 @@ const AUTO_PASTE = String.raw`<script>(() => {
     fetch('/paste', { method: 'POST', body })
       .then((r) => {
         if (r.redirected) { say('\u2713 Queued: ' + name + '. Paste the next one; reload to see the card update.'); return; }
-        return r.text().then((html) => { document.open(); document.write(html); document.close(); });
+        // A REFUSAL SITS OVER THE CARD, NOT IN ITS PLACE (2026-12-30, the
+        // operator: "when i get this error my browser tab wont let me navigate
+        // back to the card"). The refusal page used to be written over the
+        // card's own document, so the tab held the error and Back left the
+        // card behind. It now opens in a panel over the card (its forms still
+        // post, through a base address), with a button that closes it.
+        return r.text().then((html) => {
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px';
+          const bar = document.createElement('div');
+          bar.style.cssText = 'width:min(900px,100%);display:flex;justify-content:flex-end;margin-bottom:6px';
+          const close = document.createElement('button');
+          close.type = 'button'; close.textContent = '\u2190 Back to the card';
+          close.style.cssText = 'font:600 15px system-ui;padding:8px 14px;cursor:pointer';
+          close.onclick = () => wrap.remove();
+          bar.appendChild(close);
+          const frame = document.createElement('iframe');
+          frame.style.cssText = 'width:min(900px,100%);height:min(80vh,800px);border:0;border-radius:8px;background:#fff';
+          frame.srcdoc = html.replace(/<meta charset[^>]*>/i, (m) => m + '<base href="' + location.origin + '/">');
+          wrap.appendChild(bar); wrap.appendChild(frame);
+          document.body.appendChild(wrap);
+          say('Paste refused for ' + name + '. The reason is on screen; Back to the card closes it.');
+          document.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { wrap.remove(); document.removeEventListener('keydown', esc); } });
+        });
       })
       .catch(() => say('The paste for ' + name + ' did not reach the server. Is npm run inbox running? Paste it again.'));
   });
@@ -1234,7 +1262,7 @@ function handle(req, res) {
           const rid = keepRefusal({ personId: e.personId, url: e.url, text: f.text, reason: err });
           return send(page(db, { err: `${err}\n\n${REFUSAL_KEPT}`, extra: refusalNoteBox(rid) }));
         }
-        send(page(db, { text: f.text ?? '', err }));
+        send(page(db, { text: f.text ?? '', err, person: e.personId ?? (f.person ?? '').trim(), url: e.url ?? (f.url ?? '').trim() }));
       }
     });
     return;
@@ -1292,7 +1320,7 @@ function handle(req, res) {
       console.log(`  paste refused for ${personId ?? 'no match'}: ${String(e.stderr || e.message).replace(/\s+/g, ' ').slice(0, 200)}`);
       if (assistant) { const rid = keepRefusal({ personId, url, text, reason: err });
         return send(page(db, { err: `${err}\n\n${REFUSAL_KEPT}`, extra: refusalNoteBox(rid) })); }
-      send(page(db, { text, err }));
+      send(page(db, { text, err, person: personId ?? '', url: url ?? '' }));
     }
   });
 }
