@@ -40,7 +40,11 @@ export function nameKey(s) {
   const alias = (raw.match(/\(([^)]+)\)|["\u201c]([^"\u201d]+)["\u201d]/)?.slice(1).find(Boolean) ?? '')
     .toLowerCase().trim();
   let w = raw.replace(/\([^)]*\)|["\u201c][^"\u201d]*["\u201d]/g, ' ').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z\s.']/g, ' ').split(/\s+/).map((x) => x.replace(/\.$/, ''))
+    .toLowerCase().replace(/[^a-z\s.']/g, ' ').split(/\s+/)
+    // DOTTED INITIALS AS ONE NAME (2026-12-31): a page printing "J.E.B." for a card that says
+    // "JEB" read the dotted form as a different first name.
+    .map((x) => (/^(?:[a-z]\.){2,}[a-z]?\.?$/.test(x) ? x.replace(/\./g, '') : x))
+    .map((x) => x.replace(/\.$/, ''))
     .filter((x) => /[a-z]/.test(x) && !/^(dr|mr|mrs|ms|prof)$/.test(x));
   while (w.length > 2 && SUFFIX.test(w[w.length - 1])) w.pop();
   while (w.length > 2 && w[0].length === 1) w.shift();

@@ -779,7 +779,13 @@ async function paste(db, cfg, args) {
 
   // AN ADDRESS THAT CANNOT BE THEIRS is dropped, the paste kept: a profile
   // URL left in the form from the last person went onto the next card.
-  if (person && /linkedin\.com\/in\//i.test(url) && !slugFits(url, person.name)) {
+  // UNLESS IT HEADS THE PASTE ITSELF (2026-12-31): the hotkey copies the address
+  // bar and the page together, so an address on the paste's first line is that
+  // page's own, however cryptic the handle (letters and digits only). Four profiles lost their
+  // address to this check.
+  const headsPaste = String(body ?? '').trimStart().split(/\s/)[0].replace(/\/$/, '').toLowerCase()
+    === String(url ?? '').replace(/\/$/, '').toLowerCase();
+  if (person && /linkedin\.com\/in\//i.test(url) && !headsPaste && !slugFits(url, person.name)) {
     console.log(dim(`${url} has nothing of ${person.name}'s name in it, so it is not stored as their profile ` +
       'address; the page itself is. If it really is theirs, paste again with --force.'));
     if (!args.force) url = FIRST_HAND;

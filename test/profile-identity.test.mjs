@@ -109,3 +109,9 @@ test('an everyday word of the firm name in a stranger\'s About is not the firm',
     '\nI am an executive heading up a new position in a fast market.');
   assert.match(notThisPerson(p, 'Ann Contoso', 'New Fabrikam Power Authority') ?? '', /never mentions/);
 });
+
+test('dotted initials are one first name', async () => {
+  const { nameKey, sameName } = await import('../src/profile-identity.mjs');
+  assert.equal(sameName(nameKey('Q.R.Z. Vantrell'), 'QRZ Vantrell'), true);
+  assert.equal(sameName(nameKey('Q.R.Z. Vantrell'), 'Ilsa Vantrell'), false);
+});

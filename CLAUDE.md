@@ -40,6 +40,16 @@ A configurable prospect-discovery pipeline for small consulting firms, with a bu
   are stored `retrieved` like any search result. Nothing requests the address
   itself. And a comment card may link straight to the post (his "yes" to cards
   linking to posts), for him to click, like the profile link.
+  *(Operator decision 2026-12-31: "my rule is dont do anything that linked
+  forbids you from doing ... revise the rule so that you arent so over
+  cautious".)* The test is what LinkedIn forbids: crawling or scraping its
+  pages, bots, automated messaging, logging in. It is not "no request ever
+  touches a LinkedIn host." A `lnkd.in` short link the operator pastes (the
+  link a post carries to an outside article or paper) may be resolved with one
+  request, when `lnkd.in/robots.txt` permits it, to read the outside address on
+  LinkedIn's own "leaving LinkedIn" page; the outside page is then fetched
+  under the usual robots.txt rule. One link, on his paste, never a list and
+  never a profile, feed or post page on linkedin.com.
 - **Every factual claim in a dossier carries a source URL.** A claim without retrievable evidence is a defect, and the grader treats it as one.
 - **Every LLM call records model, tokens and cost** into the `runs` table. The cost study depends on it and cannot be retrofitted.
 - **Respect robots.txt and rate limits** on every source.

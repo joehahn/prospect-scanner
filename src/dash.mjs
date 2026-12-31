@@ -295,7 +295,10 @@ const PAGE_GROUPS = [
   // it is the judge-vs-formula record for the portfolio, not a daily read.
   ['setup', ['spend', 'scoreboard', 'gates', 'inputs', 'searches']],
 ];
-const HIS_PAGES = new Set(['events', 'outreach', 'discovery', 'results', 'scoreboard', 'searches', 'spend', 'gates', 'inputs']);
+// Inbound, Outbound and Spend undimmed in her view (2026-12-31, the operator:
+// "in assistants view, ungrey inbound outbound spend buttons"): the paste chart
+// on Inbound is there to show her progress.
+const HIS_PAGES = new Set(['events', 'outreach', 'scoreboard', 'searches', 'gates', 'inputs']);
 // Set by the build: connection-request accepts per target, and accepts due a note.
 let TARGET_ACCEPT = new Map();
 let FOLLOWUP_DUE = 0;
@@ -3687,6 +3690,16 @@ function reachLine(p, d = null) {
       : `${esc(x.text.slice(0, i))}<b>${esc(x.bold)}</b>${esc(x.text.slice(i + x.bold.length))}`;
   };
   const why = (x) => (x.why ? ` <span class="dim">(${esc(x.why)})</span>` : '');
+  // THE DM TEST'S SILENT ARM SAYS SO HERE TOO (2026-12-31, the operator: the
+  // list said "connection request, NO note" and the card "with a note"). A
+  // first request to someone in the silent arm goes with no note.
+  if (o[0]?.channel === 'linkedin_connect_note' && !tried?.has('linkedin_connect_note')
+      && ['silent', 'one_line'].includes(dmArmOf(db, p.person_id))) {
+    o[0] = dmArmOf(db, p.person_id) === 'silent'
+      ? { ...o[0], text: 'a connection request with NO note', bold: 'NO note', why: 'DM test: silent arm' }
+      : { ...o[0], text: 'a connection request with a ONE-LINE note', bold: 'ONE-LINE note',
+        why: 'DM test: one short line about something of theirs, no pitch' };
+  }
   return `<p class="need"><b>Reach by:</b> ${label(o[0])}${addr(o[0])}${why(o[0])}${
     o[1] ? ` <span class="dim">&middot; else</span> ${label(o[1])}${addr(o[1])}${why(o[1])}` : ''}${note}</p>`;
 }
@@ -4718,11 +4731,18 @@ ${sent.map((x) => `<div class="card">
   // ---- 3c. no paste worklist page since 2026-09-28: the "profile" filter
   // (Not pasted) does it on Ready and All prospects, in the judge's order.
 
+  // NO PAGE PER TARGET, SERVICE OR REGION (2026-12-30, the operator: "dont
+  // maintain the target pages"). Nothing linked to them: the main page's chips
+  // filter the same views in place, with accept rates. The page list still
+  // carries these entries, because the chips are built from it; only the files
+  // are no longer written.
+  const GROUP_PAGES = false;
+
   // ---- 4. one page per target ---------------------------------------------
   // The target as the operator wrote it in business.yml, and the shortlist of
   // people filed under it. Filing is by the judge's recorded target, else by
   // the firm's old theses through `replaces:`, else by location.
-  for (const page of pages.filter((p) => p.group === 'sector')) {
+  for (const page of pages.filter((p) => GROUP_PAGES && p.group === 'sector')) {
     const v = page.vertical;
     const mine = d.shortlist.filter((p) => d.tgt.of(p.person_id, p.org_id).includes(v.id));
     const firms = db.prepare('SELECT id FROM orgs').all().filter((o) => d.tgt.ofOrg(o.id).includes(v.id)).length;
@@ -4751,7 +4771,7 @@ The daily searches look for this target; the judge records it when it rates some
   // literally the value that moved the score. The funnel matters more than the
   // cards: the home metro holds 68 people and shows none, and without the
   // intermediate counts that reads as a broken page rather than a finding.
-  for (const page of pages.filter((p) => p.group === 'geo')) {
+  for (const page of pages.filter((p) => GROUP_PAGES && p.group === 'geo')) {
     const g = page.bucket;
     const inBucket = d.people.filter((p) => (p.geo_bucket ?? 'unknown') === g.id);
     const seen = new Set();
@@ -4821,7 +4841,7 @@ the location that would place them has never been recorded.</p>`}
   }
 
   // ---- 5. one page per service --------------------------------------------
-  for (const page of pages.filter((p) => p.group === 'service')) {
+  for (const page of pages.filter((p) => GROUP_PAGES && p.group === 'service')) {
     const sv = page.service;
     const pit = resolveBuyer(cfg, sv.buyer);
     const mine = d.shortlist.filter((p) => p.firm?.package_id === sv.id);
