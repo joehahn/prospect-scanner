@@ -1010,6 +1010,10 @@ function handle(req, res) {
         ['SELECT DISTINCT d.person_id FROM draft_grades g JOIN drafts d ON d.id = g.draft_id WHERE g.graded_at >= ?', since],
         ['SELECT DISTINCT person_id FROM outreach WHERE sent_at >= ?', day],
         ['SELECT DISTINCT o.person_id FROM responses r JOIN outreach o ON o.id = r.outreach_id WHERE r.responded_at >= ?', day],
+        // A DM-TEST ASSIGNMENT CHANGES THE CARD (2026-12-31): its Reach-by line
+        // and banner follow the arm, and a person assigned after the build kept
+        // a card saying "with a note" while the list said "NO note".
+        ['SELECT DISTINCT person_id FROM dm_test WHERE assigned_at >= ?', since],
       ]) {
         try { for (const id of db.prepare(sql).pluck().all(arg)) if (id) ids.add(id); } catch { /* a table not there yet */ }
       }

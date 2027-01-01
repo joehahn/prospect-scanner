@@ -377,7 +377,8 @@ export function commentFromPage(text) {
       if (!l.trim() && !lines[i + 1]?.trim()) break;
       out.push(l);
     }
-    const c = out.join('\n').trim();
+    // LinkedIn's own "… more" link rides along at the end of a long comment.
+    const c = out.join('\n').replace(/\s*…\s*more\s*$/, '').trim();
     if (c) return c;
   }
   return t.trim();
