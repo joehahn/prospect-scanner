@@ -15,7 +15,7 @@ const SUFFIX = /^(jr|sr|ii|iii|iv|phd|ph\.d|md|mba|cpa|pmp|cfa|cfp|esq)\.?$/;
 
 // "Joe" is "Joseph", "Doug" is "Douglas", "Mike" is "Michael": the same first
 // three letters, or one name the start of the other, or a listed pair.
-const NICK = [['mike', 'michael'], ['bill', 'william'], ['bob', 'robert'], ['jim', 'james'],
+const NICK = [['drew', 'andrew'], ['andy', 'andrew'], ['mike', 'michael'], ['bill', 'william'], ['bob', 'robert'], ['jim', 'james'],
   ['dick', 'richard'], ['peggy', 'margaret'], ['ted', 'edward'], ['jack', 'john'], ['liz', 'elizabeth'],
   ['beth', 'elizabeth'], ['tony', 'anthony'], ['chuck', 'charles'], ['joe', 'joseph'], ['ned', 'edward'],
   ['ned', 'edmond'], ['rudy', 'rudolph'], ['rudy', 'rodolphe'], ['sasha', 'alexander'], ['oleksandr', 'alexander'],
@@ -74,6 +74,11 @@ export function sameName(head, name) {
   // for a card that says Mike (2026-11-14).
   if (head.last.length === 1) {
     return k.last[0] === head.last && [k.first, k.alias].filter(Boolean).some((a) => sameFirst(a, head.first));
+  }
+  // AND THE CARD MAY HOLD ONLY THE INITIAL (2026-12-31): a firm's staff page
+  // listed a first name and an initial, and the own page's full surname read as someone else.
+  if (k.last.length === 1) {
+    return head.last[0] === k.last && [head.first, head.alias].filter(Boolean).some((a) => sameFirst(k.first, a));
   }
   // A compound surname may print in full or in part ("Ann B. Contoso Fabrikam").
   // A SURNAME SPELLED A LETTER OFF, OR SPACED (2026-11-17): the book's "Luccheta"
@@ -164,7 +169,25 @@ export function firmOnPage(text, orgName) {
   if (!words.length) return true;
   const page = ownPart(text).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const has = (w) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(page);
-  return words.some(has);
+  if (words.some(has)) return true;
+  // AN ABBREVIATED FIRM (2026-12-31): a card filed under a utility's initials and a
+  // page spelling its name out. A short all-letters firm word matches a run
+  // of capitalised words on the page whose initials spell it.
+  const raw = ownPart(text);
+  for (const w of words.filter((x) => x.length >= 2 && x.length <= 5)) {
+    const caps = raw.match(/\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)+/g) ?? [];
+    if (caps.some((run) => run.split(/[ \t]+/).map((x) => x[0]).join('').toLowerCase() === w)) return true;
+  }
+  // THE FIRM IN LINKEDIN'S "FROM <NAME>'S COMPANY" LIST (2026-12-31): a page
+  // whose headline names no firm still lists people "From Nikhil's company",
+  // each with the firm in their headline. Two of them naming it is enough.
+  const at = String(text).search(/^\s*From [^\n]+'s company\s*$/mi);
+  if (at >= 0) {
+    const block = String(text).slice(at, at + 1500).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const hits = block.split('\n').filter((line) => words.some((w) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(line)));
+    if (hits.length >= 2) return true;
+  }
+  return false;
 }
 
 /**

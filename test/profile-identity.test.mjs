@@ -115,3 +115,23 @@ test('dotted initials are one first name', async () => {
   assert.equal(sameName(nameKey('Q.R.Z. Vantrell'), 'QRZ Vantrell'), true);
   assert.equal(sameName(nameKey('Q.R.Z. Vantrell'), 'Ilsa Vantrell'), false);
 });
+
+test('an initial on the card matches a full surname on the page', async () => {
+  const { nameKey, sameName } = await import('../src/profile-identity.mjs');
+  assert.equal(sameName(nameKey('Quorra Vantrellsky'), 'Quorra V.'), true);
+  assert.equal(sameName(nameKey('Quorra Bantrell'), 'Quorra V.'), false);
+});
+
+test('an abbreviated firm matches its spelled-out name on the page', async () => {
+  const { firmOnPage } = await import('../src/profile-identity.mjs');
+  const page = 'Quen Vantrell\n· 3rd\n\nSenior Manager\n\nZorvane Lumen Partners Utility\n\nAbout\nWork.';
+  assert.equal(firmOnPage('Quen Vantrell\n· 3rd\n\nManager\n\nZorvane Quill Project\n', 'ZQP'), true);
+  assert.equal(firmOnPage(page, 'XYZ'), false);
+});
+
+test('the firm in the "From <name>\'s company" list counts when two people carry it', async () => {
+  const { firmOnPage } = await import('../src/profile-identity.mjs');
+  const page = 'Quen Vantrell\n· 2nd\n\nPlatform Value Creation\n\nMore profiles for you\n\nAda Bo\nPartner\nPeople you may know\nFrom Quen\'s company\n\nAl Ro\n· 2nd\nDirector at Zorvane\n\nBo Lu\n· 3rd\nInvestor at Zorvane\n';
+  assert.equal(firmOnPage(page, 'Zorvane'), true);
+  assert.equal(firmOnPage(page, 'Quillmark'), false);
+});

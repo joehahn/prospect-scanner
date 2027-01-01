@@ -516,7 +516,13 @@ const HER_NOTES_LIVE = `<script>(() => {
       const html = await (await fetch('/her-notes?rel=' + encodeURIComponent(location.pathname.slice(1) || 'ready.html'), { cache: 'no-store' })).text();
       const t = document.createElement('template'); t.innerHTML = html.trim();
       const next = t.content.getElementById('her-notes');
-      if (next && next.textContent !== cur.textContent) { next.open = true; cur.replaceWith(next); }
+      // ON A CARD TAB IT STAYS CLOSED (2026-12-31, the operator: "when a new
+      // card pops into her browser, have note to claude section be collapsed"):
+      // a reply arriving while a card tab was open reopened the box over the card.
+      if (next && next.textContent !== cur.textContent) {
+        next.open = !new URLSearchParams(location.search).has('card');
+        cur.replaceWith(next);
+      }
     } catch {}
     setTimeout(tick, 20000);
   };
